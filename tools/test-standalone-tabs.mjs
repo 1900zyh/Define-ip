@@ -290,6 +290,13 @@ assert.deepEqual(
 const context = fixture();
 const openBackgroundMenu = () => context.row('tab-b').dispatch('contextmenu', input({ clientX: 800, clientY: 600 }));
 const targetItem = action => context.contextMenu.children.find(item => item.dataset.action === action);
+const formTabs = context.model().tabs.map(tab => tab.id === 'tab-b' ? { ...tab, postOnly: true } : tab);
+context.ui.update(context.model('tab-a', { tabs: formTabs }));
+openBackgroundMenu();
+assert.equal(targetItem('duplicate-tab').disabled, true, 'a POST-only tab cannot be duplicated as a GET');
+context.ui.update(context.model());
+assert.equal(targetItem('duplicate-tab').disabled, false, 'a redirected GET can be duplicated');
+context.contextMenu.dispatch('keydown', input({ key: 'Escape' }));
 for (const action of ['copy-address', 'reload-tab', 'duplicate-tab', 'close', 'close-others', 'close-right']) {
   openBackgroundMenu();
   assert.equal(context.contextMenu.hidden, false);

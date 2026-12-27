@@ -27,6 +27,7 @@ type standaloneTabView struct {
 	Loading   bool   `json:"loading,omitempty"`
 	Favicon   string `json:"favicon,omitempty"`
 	CanReload bool   `json:"canReload,omitempty"`
+	PostOnly  bool   `json:"postOnly,omitempty"`
 	WebRTC    bool   `json:"webRTC,omitempty"`
 }
 
@@ -41,7 +42,7 @@ func (b *standaloneBrowser) publish() error {
 		panel = standalonePanel{Kind: "waiting", Message: tunnelStatusLabel(b.status)}
 	case b.restoreCount > 0:
 		panel = standalonePanel{Kind: "restore", Count: b.restoreCount}
-	case panel.Kind == "" && !t.home && t.entry != "" && t.url == "":
+	case panel.Kind == "" && !t.home && (t.entry != "" || t.loading) && t.url == "":
 		panel = standalonePanel{Kind: "loading"}
 	case panel.Kind == "" && (t.home || t.url == ""):
 		panel = standalonePanel{Kind: "home"}
@@ -103,6 +104,18 @@ func (b *standaloneBrowser) setPermissions(t *standaloneTab, origin string, valu
 	t.allowed, t.webRTC = allowed, webRTC
 	b.dirty = true
 	return activePeers, nil
+}
+
+func (b *standaloneBrowser) startHomeWindow() error {
+	home, err := b.newTab("起始页", "", PageOptions{KeepLogin: true}, true)
+	if err != nil {
+		return err
+	}
+	if err := b.selectTab(home); err != nil {
+		b.releaseProfiles()
+		return err
+	}
+	return nil
 }
 
 func (b *standaloneBrowser) newTab(name, entry string, o PageOptions, home bool) (*standaloneTab, error) {
@@ -320,7 +333,7 @@ func (t *standaloneTab) displayAddress() string {
 func (t *standaloneTab) view(profile *standaloneProfile, ready bool) standaloneTabView {
 	row := standaloneTabView{
 		ID: t.id, Title: "新标签页", URL: t.displayAddress(), Home: t.home,
-		Loading: t.loading, CanReload: t.canReload(), WebRTC: t.webRTC,
+		Loading: t.loading, CanReload: t.canReload(), PostOnly: t.postTarget(), WebRTC: t.webRTC,
 	}
 	if row.URL != "" {
 		row.Title = addressTabName(row.URL)
@@ -348,9 +361,66 @@ func (t *standaloneTab) canReload() bool {
 	return t.url != ""
 }
 
+func (t *standaloneTab) postOnly() bool {
+	return t.postDocument || (t.entry == "" && t.method == "POST" && t.url == "")
+}
+
+// A pending or failed form can display its target while the session snapshot
+// still points at the previous GET. Only the latter is safe to reopen.
+func (t *standaloneTab) postTarget() bool {
+	return t.postOnly() || (t.method == "POST" && (t.loading || t.panel.URL != ""))
+}
+
+// Clone the durable rules without sharing mutable state between tabs.
+func (p *NavigationPolicy) clone() *NavigationPolicy {
+	p.mu.RLock()
+	defer p.mu.RUnlock()
+	return &NavigationPolicy{
+		origin: p.origin, rules: slices.Clone(p.rules),
+		localOrigins: maps.Clone(p.localOrigins), allowAll: p.allowAll,
+	}
+}
+
+// Keep the suspended navigation in its original profile, even for temporary
+// sites without an ID. The body, opener and redirect chain stay in Gecko.
+func (b *standaloneBrowser) adoptPopup(p *standaloneProfile, parent, id string, r mullvadRequest) *standaloneTab {
+	if p == nil || b.profiles[p.key] != p || !b.ready() || b.restoreCount > 0 {
+		return nil
+	}
+	source := b.tabFor(p, parent)
+	if source == nil || source.home || source.panel.Kind != "" || source.policy == nil ||
+		id == "" || b.tabFor(p, id) != nil || r.ID == "" || !isNavigableTabURL(source.url) {
+		return nil
+	}
+	destination, ok := parseTabDestination(r.URL)
+	if !ok {
+		return nil
+	}
+	allowed := maps.Clone(source.allowed)
+	var navigation string
+	err := b.call(p, "tab.adopt", map[string]any{
+		"context": id, "parent": parent, "request": r.ID, "url": r.URL,
+		"origin": source.permissionOrigin, "allowed": allowed, "webRTC": source.webRTC,
+	}, &navigation)
+	if err != nil || navigation == "" {
+		return nil
+	}
+	b.next++
+	t := &standaloneTab{
+		id: "t" + strconv.FormatUint(b.next, 10), name: "新标签 · " + destination.Host,
+		profile: p, context: id, siteID: source.siteID, keep: source.keep,
+		policy: source.policy.clone(), allowExternal: source.allowExternal,
+		permissionOrigin: source.permissionOrigin, allowed: allowed, webRTC: source.webRTC,
+		requested: r.URL, method: r.Method, loading: true, navigation: navigation,
+	}
+	b.tabs = append(b.tabs, t)
+	b.dirty = true
+	return t
+}
+
 func (b *standaloneBrowser) duplicateTab(source *standaloneTab) error {
 	index := slices.Index(b.tabs, source)
-	if index < 0 || source.home {
+	if index < 0 || source.home || source.postTarget() {
 		return nil
 	}
 	address := source.displayAddress()
@@ -362,14 +432,7 @@ func (b *standaloneBrowser) duplicateTab(source *standaloneTab) error {
 	if err != nil {
 		return err
 	}
-	// Each tab owns its grants. Copy the effective source policy without
-	// sharing a mutex, mutable rules or the one-use navigation approval.
-	source.policy.mu.RLock()
-	duplicate.policy = &NavigationPolicy{
-		origin: source.policy.origin, rules: slices.Clone(source.policy.rules),
-		localOrigins: maps.Clone(source.policy.localOrigins), allowAll: source.policy.allowAll,
-	}
-	source.policy.mu.RUnlock()
+	duplicate.policy = source.policy.clone()
 	duplicate.allowExternal = source.allowExternal
 	b.tabs = slices.Insert(b.tabs[:len(b.tabs)-1], index+1, duplicate)
 	if err := b.selectTab(duplicate); err != nil {
@@ -480,11 +543,26 @@ func (b *standaloneBrowser) restore(rows []browserprotocol.RestoreTab) error {
 	return nil
 }
 
+// Avoid starting a whole session's worth of renderers at once. Release each
+// slot on the first document, or after a second on a slow route. The event
+// loop's regular tick also advances a queue with no network activity.
+func (b *standaloneBrowser) restoreSlotAvailable(now time.Time) bool {
+	starting := 0
+	for _, t := range b.tabs {
+		if t.loading && t.url == "" && t.panel.Kind == "" && now.Sub(t.restoreStarted) < time.Second {
+			starting++
+			if starting >= 3 {
+				return false
+			}
+		}
+	}
+	return true
+}
+
 // Restore one tab per turn. Command replies, close actions and network policy
 // checks can run between tabs. Pending and failed entries stay in snapshots.
 func (b *standaloneBrowser) restoreNext() {
 	r := b.pendingRestore[0]
-	b.pendingRestore = b.pendingRestore[1:]
 	seed := r.PermissionOrigin
 	if seed == "" {
 		seed = addressPolicyOrigin
@@ -493,6 +571,26 @@ func (b *standaloneBrowser) restoreNext() {
 	oldCount := len(b.tabs)
 	err := b.openTab(r.Name, r.URL, PageOptions{PolicyURL: seed, SiteID: r.SiteID, PermissionOrigin: r.PermissionOrigin, KeepLogin: r.KeepLogin, Permissions: r.Permissions, AllowWebRTC: r.AllowWebRTC}, false)
 	b.restoring = false
+	if errors.Is(err, mullvad.ErrRendererUnavailable) && b.canRestartForRestore() {
+		// The first blank tab could not acquire a renderer even after a
+		// native tab replacement. Keep the complete queue while replacing this one
+		// empty window. The original restore choice still applies.
+		b.readPlacement()
+		pending := b.pendingRestore
+		b.releaseProfiles()
+		b.restartedForRestore, b.restoreAccepted = true, true
+		b.pendingRestore = pending
+		b.snapshot()
+		if err := b.startHomeWindow(); err != nil {
+			b.emit(controlEvent{Event: "tunnel-closed", Window: b.placement})
+			b.releaseProfiles()
+		}
+		return
+	}
+	b.pendingRestore = b.pendingRestore[1:]
+	if err == nil && len(b.tabs) > oldCount {
+		b.active.restoreStarted = time.Now()
+	}
 	// An existing tab already owns its navigation error panel and retry action.
 	if err != nil && len(b.tabs) == oldCount {
 		b.next++
@@ -503,4 +601,12 @@ func (b *standaloneBrowser) restoreNext() {
 	}
 	b.dirty = true
 	b.snapshot()
+}
+
+func (b *standaloneBrowser) canRestartForRestore() bool {
+	if b.restartedForRestore || b.sessionRecorded || len(b.failedRestore) != 0 || len(b.tabs) != 2 || !b.tabs[0].home {
+		return false
+	}
+	t := b.tabs[1]
+	return b.active == t && t.profile == b.tabs[0].profile && t.keep && t.method == "GET" && t.url == "" && t.navigation == ""
 }

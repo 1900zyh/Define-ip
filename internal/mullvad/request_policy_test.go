@@ -5,6 +5,37 @@ import (
 	"testing"
 )
 
+func TestDocumentCannotOvertakeQueuedNavigationStart(t *testing.T) {
+	s := &Session{events: []Event{{Method: RequestPolicyEvent}}}
+	if requests := s.DrainRequests(); len(requests) != 1 {
+		t.Fatal("expected the first request to be waiting for approval")
+	}
+	// A fast page can finish while the controller is replying to that
+	// request, between DrainRequests and Drain in the same poll cycle.
+	s.events = append(s.events, Event{Method: "desktop.management"},
+		Event{Method: "browsingContext.navigationStarted"}, Event{Method: "network.beforeRequestSent"},
+		Event{Method: "browsingContext.navigationCommitted"}, Event{Method: "browsingContext.load"})
+	if ready := s.Drain(); len(ready) != 1 || ready[0].Method != "desktop.management" {
+		t.Fatal("document completion passed the start of its own navigation")
+	}
+	if requests := s.DrainRequests(); len(requests) != 2 || requests[0].Method != "browsingContext.navigationStarted" {
+		t.Fatal("navigation start or request method was lost")
+	}
+	if ready := s.Drain(); len(ready) != 2 || ready[0].Method != "browsingContext.navigationCommitted" || ready[1].Method != "browsingContext.load" {
+		t.Fatal("document completion was lost or reordered")
+	}
+}
+
+func TestDisconnectedWindowDrainsLastAction(t *testing.T) {
+	s := &Session{events: []Event{{Method: RequestPolicyEvent}, {Method: "desktop.management"}}}
+	if len(s.Drain()) != 0 || !s.HasPendingEvents() {
+		t.Fatal("reported connection loss before the queued window close")
+	}
+	if len(s.DrainRequests()) != 1 || len(s.Drain()) != 1 || s.HasPendingEvents() {
+		t.Fatal("queued request or window action was lost")
+	}
+}
+
 func TestRequestPolicyMessagesUseTheBrowserContext(t *testing.T) {
 	const payload = `{"context":"tab-a","document":false,"request":{"request":"1","url":"https://example.test/asset.js","method":"GET"}}`
 	for _, tc := range []struct {

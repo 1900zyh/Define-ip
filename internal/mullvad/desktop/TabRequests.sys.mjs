@@ -5,12 +5,22 @@ const { WebRequest } = ChromeUtils.importESModule('resource://gre/modules/WebReq
 export function watchTabRequests({ tabs, win, send, block, popup }) {
   const pending = new Map();
   let sequence = 0;
-  function finish(id, allow) {
+  function finish(id, allow, keepPopup = false) {
     const item = pending.get(id);
     if (!item) return;
     pending.delete(id);
     win.clearTimeout(item.timer);
-    item.resolve({ cancel: !allow });
+    const { tab } = item;
+    const popup = tab.popupRequest === id;
+    const bound = tab.guarded && !tab.popupParent && (!popup || (keepPopup && tab.validOpener?.()));
+    // A declined navigation may still need the tab for a domain prompt.
+    // An incomplete handoff, including a lost RPC reply, owns no such tab.
+    item.resolve({ cancel: !allow || !bound });
+    if (!popup) return;
+    if (!bound) return tab.discardPopup();
+    delete tab.popupRequest;
+    delete tab.validOpener;
+    delete tab.discardPopup;
   }
   function authorize(request) {
     if (request.tabId < 0) {
@@ -28,27 +38,24 @@ export function watchTabRequests({ tabs, win, send, block, popup }) {
       return { cancel: true };
     }
     if (!/^(?:https?|wss?):\/\//i.test(request.url)) return;
-    if (!tab) return { cancel: true };
+    if (!tab || tab.popupRequest) return { cancel: true };
     const document = request.type === 'main_frame';
     if (tab.popupParent) {
-      if (document && !tab.redirected) {
-        tab.redirected = true;
-        popup(tab, request);
-      }
-      return { cancel: true };
-    }
-    if (!tab.guarded) return { cancel: true };
+      if (!document || !popup(tab, request)) return { cancel: true };
+    } else if (!tab.guarded) return { cancel: true };
     if (document) tab.method = request.method;
     return new Promise((resolve) => {
       const id = String(++sequence);
+      if (tab.popupParent) tab.popupRequest = id;
       pending.set(id, {
-        context: tab.id,
+        tab,
         resolve,
         timer: win.setTimeout(() => finish(id, false), 15000)
       });
       try {
         send({
           context: tab.id,
+          popupParent: tab.popupParent || undefined,
           document,
           request: { request: id, url: request.url, method: request.method }
         });
@@ -59,11 +66,11 @@ export function watchTabRequests({ tabs, win, send, block, popup }) {
   }
   WebRequest.onBeforeRequest.addListener(authorize, {}, ['blocking']);
   return {
-    decide({ context, request, allow }) {
-      if (pending.get(request)?.context === context) finish(request, allow === true);
+    decide({ context, request, allow, keepPopup }) {
+      if (pending.get(request)?.tab.id === context) finish(request, allow === true, keepPopup === true);
     },
     closeTab(context) {
-      for (const [id, item] of pending) if (item.context === context) finish(id, false);
+      for (const [id, item] of pending) if (item.tab.id === context) finish(id, false);
     },
     close() {
       for (const id of pending.keys()) finish(id, false);

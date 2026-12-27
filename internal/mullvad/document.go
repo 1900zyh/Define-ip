@@ -3,6 +3,7 @@ package mullvad
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"time"
 
 	"github.com/coder/websocket"
@@ -92,9 +93,20 @@ return true;
 `, []any{tabs.Context}, nil)
 }
 
+// ErrRendererUnavailable is reported only before the initial loadURI call.
+// An IPC timeout cannot establish whether a navigation was sent.
+var ErrRendererUnavailable = errors.New("浏览器未能启动网页进程")
+
 func (s *Session) Navigate(ctx context.Context, id, target string, reload bool) error {
 	if s.Interactive() {
-		return s.Call(ctx, "tab.navigate", map[string]any{"context": id, "url": target, "reload": reload}, nil)
+		var result string
+		if err := s.Call(ctx, "tab.navigate", map[string]any{"context": id, "url": target, "reload": reload}, &result); err != nil {
+			return err
+		}
+		if result == "renderer-unavailable" {
+			return ErrRendererUnavailable
+		}
+		return nil
 	}
 	return s.Chrome(ctx, `
 const {NavigableManager}=ChromeUtils.importESModule('chrome://remote/content/shared/NavigableManager.sys.mjs');

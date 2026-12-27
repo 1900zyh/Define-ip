@@ -69,8 +69,94 @@ function fixture(initialURL = 'https://old.example/', standalone = true) {
     } else browser.browsingContext.currentWindowGlobal = document(url, title, readyState);
     listener.onLocationChange(browser, progress, request(url, originalURL), { spec: url }, flags);
   }
-  return { tab, browser, events, updates, state, commit };
+  return { tab, browser, events, updates, state, commit, sandbox };
 }
+
+// Drive the actual pre-navigation check with a remote frame that has lost
+// its content process. This fault is intermittent on a real Windows desktop.
+const navigateStart = source.indexOf("      async 'tab.navigate'");
+const navigateEnd = source.indexOf("      'tab.stop'", navigateStart);
+assert.ok(navigateStart > 0 && navigateEnd > navigateStart);
+function brokenFrame() {
+  const { tab, browser, sandbox, state, commit, events } = fixture('about:blank');
+  const steps = [];
+  const target = 'https://restore.test/first';
+  const policy = { origin: 'https://restore.test', allowed: { microphone: false }, webRTC: false };
+  Object.assign(tab, { tabId: 7, policy });
+  tab.tab.linkedBrowser = browser;
+  browser.isRemoteBrowser = true;
+  browser.frameLoader = { remoteTab: null };
+  browser.loadURI = function (url) {
+    assert.equal(url.spec, target);
+    assert.ok(this.frameLoader.remoteTab && sandbox.tabs.get('page').guarded);
+    assert.equal(sandbox.tabs.get('page').browser, this);
+    steps.push('load');
+  };
+  const tabs = new Map([[tab.id, tab]]);
+  Object.assign(sandbox, {
+    quitting: false, tabs, state: id => tabs.get(id), window: { setTimeout: fn => queueMicrotask(fn) },
+    Services: { io: { newURI: url => ({ spec: url }) } }, trusted: {},
+    methods: {
+      'tab.create'() {
+        const fresh = { ...browser, frameLoader: { remoteTab: {} } };
+        tabs.set('new', { id: 'new', tabId: 8, browser: fresh, tab: { linkedBrowser: fresh }, guarded: false });
+        steps.push('create');
+        return { context: 'new' };
+      },
+      'tab.policy'(args) {
+        assert.equal(tabs.get('new').guarded, false);
+        assert.deepEqual(structuredClone(args), { context: 'new', ...policy });
+        steps.push('policy');
+      },
+      'tab.bind'({ context }) { tabs.get(context).guarded = true; steps.push('bind'); }
+    }
+  });
+  sandbox.gBrowser.removeTab = target => {
+    assert.equal(tabs.get('new').tab, target);
+    tabs.delete('new');
+    steps.push('close');
+  };
+  const navigate = runInNewContext(`({${source.slice(navigateStart, navigateEnd)}})['tab.navigate']`, sandbox);
+  return { tab, browser, sandbox, steps, target, events, state, commit, open: () => navigate({ context: 'page', url: target }) };
+}
+
+const repaired = brokenFrame();
+await repaired.open();
+assert.deepEqual(repaired.steps, ['create', 'policy', 'bind', 'close', 'load']);
+assert.equal(repaired.sandbox.tabs.get('page').tabId, 8);
+assert.equal(repaired.sandbox.gBrowser.selectedTab, repaired.sandbox.tabs.get('page').tab);
+const transient = brokenFrame();
+const pendingFrame = transient.open();
+transient.browser.frameLoader.remoteTab = {};
+await pendingFrame;
+assert.deepEqual(transient.steps, ['load']);
+// Gecko can omit the first web START while about:blank is still loading.
+transient.commit(transient.target, 'Restored');
+await transient.state(transient.target, WPL.STATE_STOP);
+assert.ok(transient.tab.nav);
+assert.equal(transient.tab.loading, false);
+assert.equal(transient.events.at(-2).method, 'browsingContext.load');
+const closed = brokenFrame();
+const pendingClose = closed.open();
+closed.tab.tab.closing = true;
+await assert.rejects(pendingClose);
+assert.deepEqual(closed.steps, []);
+const interrupted = brokenFrame();
+const bind = interrupted.sandbox.methods['tab.bind'];
+interrupted.sandbox.methods['tab.bind'] = () => { throw Error('permission binding interrupted'); };
+assert.equal(await interrupted.open(), 'renderer-unavailable');
+assert.equal(interrupted.sandbox.tabs.get('page'), interrupted.tab);
+assert.deepEqual(interrupted.steps, ['create', 'policy', 'close']);
+interrupted.sandbox.methods['tab.bind'] = bind;
+await interrupted.open();
+assert.deepEqual(interrupted.steps.slice(3), repaired.steps);
+const lostReply = brokenFrame();
+lostReply.browser.frameLoader.remoteTab = {};
+let calls = 0;
+lostReply.browser.loadURI = () => { calls++; throw Error('navigation may have started'); };
+await assert.rejects(lostReply.open(), /may have started/);
+assert.equal(calls, 1);
+assert.deepEqual(lostReply.steps, []);
 
 const concurrent = fixture();
 await concurrent.state('https://a.example/', WPL.STATE_START);
@@ -191,5 +277,15 @@ committedAbort.commit(entry, 'Committed page');
 const beforeCommittedAbort = committedAbort.events.length;
 await committedAbort.state(entry, WPL.STATE_STOP, ABORTED);
 assert.equal(committedAbort.events.length, beforeCommittedAbort, 'aborting a committed document is not a no-document completion');
+
+const incomplete = fixture('about:blank');
+incomplete.tab.method = 'POST';
+await incomplete.state(entry, WPL.STATE_START);
+await incomplete.state(entry, WPL.STATE_STOP, 0x804b004c);
+assert.equal(incomplete.tab.loading, false);
+assert.deepEqual(incomplete.events.at(-1), {
+  method: 'browsingContext.navigationFailed',
+  params: { context: 'page', navigation: incomplete.tab.nav, url: entry }
+}, 'a truncated response without a committed document must leave the loading panel');
 
 console.log('Gecko navigation lifecycle checks passed.');

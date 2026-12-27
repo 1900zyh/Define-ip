@@ -362,15 +362,18 @@ func (e Event) needsRequestPump() bool {
 func (s *Session) Drain() []Event {
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	var events, requests []Event
-	for _, event := range s.events {
+	// A new navigation may have arrived while the previous request was
+	// being authorized. Leave its document events behind the start event
+	// until the next request pump, otherwise a finished tab can spin forever.
+	for i, event := range s.events {
 		if event.needsRequestPump() {
-			requests = append(requests, event)
-		} else {
-			events = append(events, event)
+			ready := s.events[:i:i]
+			s.events = s.events[i:]
+			return ready
 		}
 	}
-	s.events = requests
+	events := s.events
+	s.events = nil
 	return events
 }
 
@@ -386,6 +389,14 @@ func (s *Session) RootContext(id string) string {
 func (s *Session) ActiveContext() string { return s.active }
 func (s *Session) Alive() bool           { return s.ctx.Err() == nil }
 func (s *Session) Done() <-chan struct{} { return s.ctx.Done() }
+
+// The final window-closing event may still be behind a pending request
+// when the reader exits. Process the queue before reporting connection loss.
+func (s *Session) HasPendingEvents() bool {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return len(s.events) != 0
+}
 
 func (s *Session) Evaluate(ctx context.Context, id, expression string, result any) error {
 	var reply struct {

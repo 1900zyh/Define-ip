@@ -13,6 +13,7 @@ import (
 	"time"
 
 	"github.com/shanshuiapi/shanshui-zifang/internal/browserpolicy"
+	"github.com/shanshuiapi/shanshui-zifang/internal/mullvad"
 )
 
 func (b *standaloneBrowser) updateStatus(status string) {
@@ -79,30 +80,38 @@ func (b *standaloneBrowser) openHome(address, siteID string) error {
 	return errors.New("该站点已不在起始页中")
 }
 
-// A Places entry is an address, not a grant. Seed a fresh tab with the
-// address-bar policy so even previously visited domains need current approval.
-func (b *standaloneBrowser) historyTabOptions(raw string) (PageOptions, bool) {
+func parseTabDestination(raw string) (*url.URL, bool) {
 	if !isNavigableTabURL(raw) || len(raw) > 32767 || strings.ContainsAny(raw, "\\ \t\r\n") {
-		return PageOptions{}, false
+		return nil, false
 	}
 	u, err := url.Parse(raw)
 	if err != nil || u.Hostname() == "" || u.User != nil || strings.HasSuffix(u.Host, ":") {
-		return PageOptions{}, false
+		return nil, false
 	}
 	if strings.HasPrefix(u.Host, "[") || strings.Contains(u.Hostname(), ":") {
 		ip, err := netip.ParseAddr(u.Hostname())
 		if err != nil || !ip.Is6() || ip.Zone() != "" || !strings.HasPrefix(u.Host, "[") {
-			return PageOptions{}, false
+			return nil, false
 		}
 	}
 	home, _ := browserpolicy.RuleFromURL(addressPolicyOrigin)
 	if browserpolicy.NormalizeHost(u.Hostname()) == home.Value {
-		return PageOptions{}, false
+		return nil, false
 	}
 	if port := u.Port(); port != "" {
 		if n, err := strconv.ParseUint(port, 10, 16); err != nil || n == 0 {
-			return PageOptions{}, false
+			return nil, false
 		}
+	}
+	return u, true
+}
+
+// A Places entry is an address, not a grant. Seed a fresh tab with the
+// address-bar policy so even previously visited domains need current approval.
+func (b *standaloneBrowser) historyTabOptions(raw string) (PageOptions, bool) {
+	u, ok := parseTabDestination(raw)
+	if !ok {
+		return PageOptions{}, false
 	}
 	// Without an ID, temporary profiles and legacy session restores both
 	// fall back to the tab name, which for history is just the host.
@@ -207,6 +216,8 @@ func (b *standaloneBrowser) checkURL(t *standaloneTab, raw, method string) bool 
 	if t.allowExternal && shouldPromptDomain(u) && (method == "GET" || method == "HEAD") {
 		p = standalonePanel{Kind: "domain", URL: raw, Host: u.Hostname(), Message: "这个域名不在当前浏览器的白名单内。"}
 		b.emit(controlEvent{Event: "domain-prompt", TabName: t.name, TabID: t.id, URL: raw, Host: p.Host})
+	} else if method == "POST" && t.allowExternal && shouldPromptDomain(u) {
+		p = standalonePanel{Kind: "blocked", Host: u.Hostname(), Message: "已阻止向该域名提交表单。确认域名可信后，可将它加入浏览器白名单，再回到原页面提交。"}
 	}
 	t.panel = p
 	b.dirty = true
@@ -240,6 +251,9 @@ func (b *standaloneBrowser) navigateApproved(t *standaloneTab, raw string, reloa
 		t.approved = ""
 		t.loading = false
 		t.panel = standalonePanel{Kind: "error", Message: "页面打开失败", URL: raw, CanRetry: true}
+		if errors.Is(err, mullvad.ErrRendererUnavailable) {
+			t.panel.Message = "浏览器未能启动网页进程，已保留标签地址。请稍后重试。"
+		}
 		return err
 	}
 	return nil

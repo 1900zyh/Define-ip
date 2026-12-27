@@ -113,6 +113,7 @@ type standaloneBrowser struct {
 	visible, dirty, restoring        bool
 	drainingRequests                 bool
 	sessionRecorded, restoreAccepted bool
+	restartedForRestore              bool
 	wake                             chan struct{}
 	pendingRestore                   []browserprotocol.RestoreTab
 	failedRestore                    []restoreFailure
@@ -149,6 +150,8 @@ type standaloneTab struct {
 	panel                                                              standalonePanel
 	approved                                                           string // one allowed GET, consumed by the exact request
 	retryOnConnect                                                     bool
+	postDocument                                                       bool // method of the committed page, independent of a pending GET
+	restoreStarted                                                     time.Time
 }
 
 type standalonePanel struct {
@@ -192,6 +195,7 @@ func (b *standaloneBrowser) releaseProfiles() {
 	b.restoreCount = 0
 	b.pendingRestore, b.failedRestore = nil, nil
 	b.sessionRecorded, b.restoreAccepted = false, false
+	b.restartedForRestore = false
 	b.notice = ""
 	b.dirty = false
 }
@@ -202,6 +206,11 @@ func (b *standaloneBrowser) snapshot() {
 	}
 	var rows []browserprotocol.TabSnapshot
 	for _, t := range b.tabs {
+		// A snapshot can only restore a GET. Wait for a new document even
+		// if the address bar has already started another navigation.
+		if t.postOnly() {
+			continue
+		}
 		address := t.url
 		if address == "" {
 			address = t.entry
@@ -339,11 +348,7 @@ func (b *standaloneBrowser) command(c controlCommand) (controlEvent, error) {
 		if len(b.tabs) == 0 {
 			b.zone = c.TimeZone
 			b.placement = c.Window
-			if _, err := b.newTab("起始页", "", PageOptions{KeepLogin: true}, true); err != nil {
-				return reply, err
-			}
-			if err := b.selectTab(b.tabs[0]); err != nil {
-				b.releaseProfiles()
+			if err := b.startHomeWindow(); err != nil {
 				return reply, err
 			}
 		}

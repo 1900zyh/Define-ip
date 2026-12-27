@@ -240,6 +240,7 @@ export function installStandaloneWindow(win, { captionButtons, selectedContext, 
     if (!target || !model.ready) { closeContextMenu(); return; }
     contextItems.get('copy-address').disabled = !target.url;
     contextItems.get('reload-tab').disabled = !target.canReload;
+    contextItems.get('duplicate-tab').disabled = !!target.postOnly;
     contextItems.get('close-others').hidden = tabs.length <= 1;
     contextItems.get('close-right').hidden = index === tabs.length - 1;
   }

@@ -16,6 +16,142 @@ import (
 	"github.com/shanshuiapi/shanshui-zifang/internal/mullvad"
 )
 
+func TestStandalonePopupRequiresLiveSource(t *testing.T) {
+	for _, scenario := range []string{"foreign profile", "old profile", "closed opener", "home", "blocked", "restore", "offline", "existing tab", "missing request", "credentials"} {
+		t.Run(scenario, func(t *testing.T) {
+			b, source := standaloneFixture(t, "checkout")
+			source.url = source.entry
+			p, parent, child := source.profile, source.context, "child"
+			b.profiles = map[string]*standaloneProfile{p.key: p}
+			r := mullvadRequest{ID: "1", URL: "https://site.test/checkout", Method: "POST"}
+			switch scenario {
+			case "foreign profile":
+				p = &standaloneProfile{key: "temporary"}
+				b.profiles[p.key] = p
+			case "old profile":
+				b.profiles[p.key] = &standaloneProfile{key: p.key}
+			case "closed opener":
+				parent = "closed"
+			case "home":
+				source.home = true
+			case "blocked":
+				source.panel.Kind = "blocked"
+			case "restore":
+				b.restoreCount = 1
+			case "offline":
+				b.status = "stopped"
+			case "existing tab":
+				child = parent
+			case "missing request":
+				r.ID = ""
+			case "credentials":
+				r.URL = "https://user@site.test/checkout"
+			}
+			if b.adoptPopup(p, parent, child, r) != nil || b.dirty || len(b.tabs) != 1 {
+				t.Fatal("invalid popup changed the browser")
+			}
+		})
+	}
+}
+
+func TestStandalonePendingFormKeepsOnlyPreviousGET(t *testing.T) {
+	b, tab := standaloneFixture(t, "form")
+	var out bytes.Buffer
+	b.out = &out
+	tab.url = tab.entry
+	tab.requested, tab.method, tab.loading = "https://site.test/submit", "POST", true
+	checkForm := func() {
+		t.Helper()
+		if !tab.view(tab.profile, true).PostOnly {
+			t.Fatal("form target can be duplicated")
+		}
+		if err := b.duplicateTab(tab); err != nil || len(b.tabs) != 1 {
+			t.Fatal("duplicate opened a POST as GET", err)
+		}
+		out.Reset()
+		b.snapshot()
+		var snapshot controlEvent
+		if err := json.Unmarshal(out.Bytes(), &snapshot); err != nil || len(snapshot.Tabs) != 1 || snapshot.Tabs[0].URL != tab.url {
+			t.Fatal("form displaced the previous document in the snapshot", err)
+		}
+	}
+	checkForm()
+	tab.loading = false
+	tab.panel = standalonePanel{Kind: "error", URL: tab.requested}
+	checkForm()
+	tab.panel = standalonePanel{}
+	tab.method, tab.requested = "GET", "https://site.test/receipt"
+	if tab.view(tab.profile, true).PostOnly {
+		t.Fatal("a subsequent GET should be duplicable")
+	}
+}
+
+func TestStandaloneCheckoutDoesNotReplayPOST(t *testing.T) {
+	b, source := standaloneFixture(t, "checkout")
+	var out bytes.Buffer
+	b.out = &out
+	const payment = "https://pay.test/checkout?order=demo"
+	source.approved = payment
+	child := &standaloneTab{
+		id: "child", context: "native", profile: source.profile, policy: source.policy.clone(),
+		allowExternal: true, method: "POST", navigation: "1", requested: payment, loading: true,
+	}
+	b.tabs = append(b.tabs, child)
+	r := mullvadRequest{URL: payment, Method: "POST"}
+	if b.authorize(child, r, true) || child.panel.Kind != "blocked" || child.panel.Host != "pay.test" || child.panel.URL != "" || out.Len() != 0 {
+		t.Fatal("unknown form destination bypassed the block or became a GET prompt")
+	}
+	child.policy.AddAllowHost("pay.test")
+	child.panel = standalonePanel{}
+	if ok, _ := source.policy.Allows(payment); ok || source.approved != payment || !b.authorize(child, r, true) {
+		t.Fatal("child changed its opener's policy or consumed the opener's one-use grant")
+	}
+	report := func(method, url string) {
+		t.Helper()
+		raw, err := json.Marshal(map[string]string{"context": child.context, "navigation": child.navigation, "url": url})
+		if err != nil {
+			t.Fatal(err)
+		}
+		if err := b.event(child.profile, mullvad.Event{Method: method, Params: raw}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	report("browsingContext.navigationFailed", payment)
+	if child.loading || child.panel.Kind != "error" || child.panel.CanRetry || child.retryOnConnect {
+		t.Fatal("failed POST remained pending or can be replayed")
+	}
+	if err := b.duplicateTab(child); err != nil || len(b.tabs) != 2 {
+		t.Fatal("duplicate turned a POST into a GET", err)
+	}
+	b.snapshot()
+	if strings.Contains(out.String(), "pay.test") || !strings.Contains(out.String(), source.entry) {
+		t.Fatal("a failed payment would be restored as GET or displaced the merchant")
+	}
+	out.Reset()
+	child.panel = standalonePanel{}
+	child.loading = true
+	report("browsingContext.navigationCommitted", payment)
+	if err := b.navigate(child, "https://denied.test/"); err != nil || child.panel.Kind != "domain" {
+		t.Fatal("unlisted destination did not require approval", err)
+	}
+	if strings.Contains(out.String(), "pay.test") || !child.postOnly() {
+		t.Fatal("uncommitted address bar navigation allowed the form to be replayed")
+	}
+	child.panel = standalonePanel{}
+	child.method, child.navigation, child.requested = "GET", "2", "https://pay.test/empty"
+	report("desktop.navigationNoDocument", child.requested)
+	b.snapshot()
+	if strings.Contains(out.String(), "pay.test") || !child.view(child.profile, true).PostOnly || child.url != payment {
+		t.Fatal("a GET with no document made the previous POST restorable")
+	}
+	out.Reset()
+	const receipt = "https://pay.test/receipt"
+	report("browsingContext.navigationCommitted", receipt)
+	if !strings.Contains(out.String(), receipt) {
+		t.Fatal("a receipt reached by GET should restore normally")
+	}
+}
+
 func TestStandaloneHistoryOpenRejectsStaleOrPrivateActions(t *testing.T) {
 	for _, scenario := range []string{"different tab", "inactive", "temporary", "foreign profile", "wrong sender", "restore prompt", "domain prompt", "waiting", "offline", "local only", "removed forward", "credentials"} {
 		t.Run(scenario, func(t *testing.T) {

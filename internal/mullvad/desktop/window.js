@@ -106,7 +106,7 @@
     const first = stateFor(gBrowser.selectedTab);
     let localTabOrder = [];
     let selectionEpoch = 0;
-    let standalone;
+    let standalone, blockedPopups;
     const { installNavigationBar } = ChromeUtils.importESModule('resource:///shanshui/NavigationBar.sys.mjs');
     const managed = tab => {
       const t = forBrowser.get(tab.linkedBrowser);
@@ -133,6 +133,22 @@
       }
     });
     bar.setVisible(true);
+    function canOpenPopup(tab) {
+      return managed(tab) && standalone.canNavigate() && !standalone.inPanel() &&
+        forBrowser.get(tab.linkedBrowser).id === standalone.activeContext() && isWeb(tab.linkedBrowser.currentURI.spec);
+    }
+    // Gecko may retry a POST on a reused HTTP/1 connection if the server
+    // closes before replying. Request a new connection before BeginConnect
+    // selects one. The later WebRequest authorization still gates access.
+    function freshFormConnection(subject) {
+      const channel = subject.QueryInterface(Ci.nsIHttpChannel);
+      if (channel.requestMethod !== 'POST' ||
+          channel.loadInfo.externalContentPolicyType !== Ci.nsIContentPolicy.TYPE_DOCUMENT) return;
+      const context = channel.loadInfo.targetBrowsingContext;
+      const tab = forBrowser.get(context?.top?.embedderElement);
+      if (tab && !tab.tab.closing && (tab.guarded || tab.validOpener?.()))
+        channel.loadFlags |= Ci.nsIRequest.LOAD_FRESH_CONNECTION;
+    }
     function installStandalone(keepLogin) {
       const { installStandaloneWindow } = ChromeUtils.importESModule('resource:///shanshui/StandaloneWindow.sys.mjs');
       const captionButtons = document.querySelector('#TabsToolbar > .titlebar-buttonbox-container');
@@ -161,25 +177,41 @@
       send: (params) => event('shanshui.authorizeRequest', params),
       block: kind => management('request-blocked', { url: kind }),
       popup: (tab, request) => {
-        if (request.method === 'GET')
+        if (standalone && tab.validOpener?.() && isWeb(request.url)) return true;
+        if (!standalone && request.method === 'GET' && !tab.redirected)
           management('popup', { context: tab.popupParent, url: request.url });
-        setTimeout(() => gBrowser.removeTab(tab.tab, { animate: false }), 0);
+        tab.redirected = true;
+        tab.discardPopup();
+        return false;
       }
     });
     gBrowser.tabContainer.addEventListener('TabOpen', (e) => {
       const tabState = stateFor(e.target);
       if (!creating) {
-        const opener = e.target.openerTab || gBrowser.selectedTab;
-        const openerID = forBrowser.get(opener.linkedBrowser)?.id;
-        tabState.popupParent = openerID && openerID !== tabState.id ? openerID : standalone?.activeContext() || first.id;
-        if (standalone) {
-          // HTTP popups are held by TabRequests and handed to the host. Native
-          // commands can also create a privileged about: tab with no HTTP
-          // request. Never leave such an unbound tab visible or alive.
-          tabState.expiry = window.setTimeout(() => {
+        const opener = e.target.openerTab || (standalone ? null : gBrowser.selectedTab);
+        const parent = forBrowser.get(opener?.linkedBrowser);
+        // A missing opener can be used for selection fallback only. A web
+        // channel still needs its own verified source document below.
+        tabState.popupParent = parent?.id || standalone?.activeContext() || first.id;
+        tabState.discardPopup = () => {
+          if (tabState.guarded && !tabState.popupRequest) return;
+          tabState.guarded = false;
+          delete tabState.validOpener;
+          window.setTimeout(() => {
             if (tabs.get(tabState.id) === tabState && !tabState.guarded && !tabState.tab.closing)
               gBrowser.removeTab(tabState.tab, { animate: false });
-          }, 1500);
+          }, 0);
+        };
+        if (standalone) {
+          // A checkout can open a blank window synchronously and assign the
+          // provider URL only after creating the order. Keep the real handle.
+          if (parent && !parent.tab.closing && !e.detail?.fromExternal && canOpenPopup(opener)) {
+            if (timeZone) tabState.browser.browsingContext.timezoneOverride = timeZone;
+            const source = parent.browser.browsingContext.currentWindowGlobal;
+            tabState.validOpener = () => !!source && tabs.get(parent.id) === parent && !parent.tab.closing &&
+              source === parent.browser.browsingContext?.currentWindowGlobal;
+          }
+          tabState.expiry = window.setTimeout(tabState.discardPopup, tabState.validOpener ? 120000 : 1500);
         }
       }
     });
@@ -198,6 +230,11 @@
       forBrowser.delete(tab.browser);
       forNetworkTab.delete(tab.tabId);
       requests.closeTab(tab.id);
+      if (standalone && tab.guarded) {
+        for (const child of tabs.values()) {
+          if (child.popupParent === tab.id) child.discardPopup();
+        }
+      }
       Services.ppmm.sharedData.delete('shanshui.tab.' + tab.browser.browserId);
       Services.ppmm.sharedData.flush();
       if (!quitting && !tab.popupParent && socket.readyState === WebSocket.OPEN)
@@ -217,6 +254,52 @@
     }
     function updateBar(t, url = t.browser.currentURI.spec) {
       bar.update(t.tab, { ...doc(t, isWeb(url) ? url : ''), loading: !!t.loading });
+    }
+    function startNavigation(t, url) {
+      t.nav = String(++serial);
+      t.loading = true;
+      t.loadingURL = url;
+      t.loadCommitted = false;
+    }
+    // A new remote tab can already have a browser element but no content
+    // process. Gecko's loadURI dereferences remoteTab before it starts a load.
+    // Repair only an unused, managed tab, never a page or a pending popup.
+    async function repairBlankTab(t) {
+      const { browser, tab } = t;
+      const checkTarget = () => {
+        if (quitting || socket.readyState !== WebSocket.OPEN || tabs.get(t.id) !== t || tab.closing || tab.linkedBrowser !== browser ||
+            t.nav || t.loading || t.popupParent || t.popupRequest || browser.currentURI?.spec !== 'about:blank')
+          throw new Error('标签页状态已更改');
+      };
+      checkTarget();
+      await new Promise(resolve => window.setTimeout(resolve, 60));
+      checkTarget();
+      if (!t.guarded) throw new Error('标签页尚未绑定');
+      if (browser.frameLoader?.remoteTab) return t;
+
+      // Replacing a frame loader repeatedly can leave Gecko on about:blank.
+      // Prepare a fresh native tab in this window before retiring the old one.
+      let replacement;
+      try {
+        replacement = state(methods['tab.create']().context);
+        if (!replacement.browser.frameLoader?.remoteTab || !t.policy)
+          throw new Error('网页进程未就绪');
+        methods['tab.policy']({ context: replacement.id, ...t.policy });
+        methods['tab.bind']({ context: replacement.id });
+      } catch {
+        if (replacement) gBrowser.removeTab(replacement.tab, { animate: false });
+        checkTarget();
+        return null;
+      }
+      // The controller keeps the logical context. Each Gecko tab retains its
+      // own network ID, permissions and close events until it is removed.
+      t.guarded = false;
+      [replacement.id, t.id] = [t.id, replacement.id];
+      tabs.set(t.id, t);
+      tabs.set(replacement.id, replacement);
+      if (gBrowser.selectedTab === tab) gBrowser.selectedTab = replacement.tab;
+      gBrowser.removeTab(tab, { animate: false });
+      return replacement;
     }
     gBrowser.tabContainer.addEventListener('TabAttrModified', (e) => {
       const t = forBrowser.get(e.target.linkedBrowser);
@@ -253,13 +336,10 @@
           if (!t.loading || t.tab.closing || socket.readyState !== WebSocket.OPEN || t.nav !== navigation ||
               browser.browsingContext?.currentWindowGlobal !== current || readyState !== 'complete') return;
         }
-        if (flags & WPL.STATE_START) t.loading = true;
+        if (flags & WPL.STATE_START) startNavigation(t, originalURL || url);
         if (flags & WPL.STATE_STOP) t.loading = false;
         updateBar(t, flags & WPL.STATE_START ? url : browser.currentURI.spec);
         if (flags & WPL.STATE_START) {
-          t.nav = String(++serial);
-          t.loadingURL = originalURL || url;
-          t.loadCommitted = false;
           event('browsingContext.navigationStarted', { context: t.id, navigation: t.nav, url });
           let method = t.method;
           try {
@@ -273,9 +353,11 @@
         }
         // A 204 leaves the existing document in place. Remote progress reports
         // this as an aborted channel and provides no HTTP response status.
-        if (flags & WPL.STATE_STOP && standalone && !t.loadCommitted &&
-            (Components.isSuccessCode(status) || status === Cr.NS_BINDING_ABORTED)) {
-          event('desktop.navigationNoDocument', { context: t.id, navigation: t.nav });
+        if (flags & WPL.STATE_STOP && standalone && !t.loadCommitted) {
+          if (Components.isSuccessCode(status) || status === Cr.NS_BINDING_ABORTED)
+            event('desktop.navigationNoDocument', { context: t.id, navigation: t.nav });
+          else
+            event('browsingContext.navigationFailed', { context: t.id, navigation: t.nav, url });
         } else if (flags & WPL.STATE_STOP && Components.isSuccessCode(status)) {
           event('browsingContext.load', { context: t.id, navigation: t.nav, url: browser.currentURI.spec });
           reportDocument(t);
@@ -283,7 +365,15 @@
       },
       onLocationChange(browser, progress, request, location, flags) {
         const t = forBrowser.get(browser);
-        if (!t?.guarded || !progress.isTopLevel || !isWeb(location.spec)) return;
+        if (!t || !progress.isTopLevel) return;
+        if (!t.guarded) {
+          if (t.validOpener && !isWeb(location.spec) && !/^about:blank(?:[?#]|$)/.test(location.spec))
+            t.discardPopup();
+          return;
+        }
+        if (browser === gBrowser.selectedBrowser && !(flags & WPL.LOCATION_CHANGE_SAME_DOCUMENT))
+          blockedPopups?.refresh();
+        if (!isWeb(location.spec)) return;
         updateBar(t, location.spec);
         if (flags & WPL.LOCATION_CHANGE_ERROR_PAGE) {
           event('browsingContext.navigationFailed', { context: t.id, navigation: t.nav, url: location.spec });
@@ -403,6 +493,9 @@
         shortcuts = keys || [];
         if (ownWindow && !standalone) {
           standalone = installStandalone(keepLogin);
+          const { installBlockedPopups } = ChromeUtils.importESModule('resource:///shanshui/BlockedPopups.sys.mjs');
+          blockedPopups = installBlockedPopups(window, bar, canOpenPopup);
+          Services.obs.addObserver(freshFormConnection, 'http-on-opening-request');
           if (taskbarID) {
             const taskbar = Cc['@mozilla.org/windows-taskbar;1'].getService(Ci.nsIWinTaskbar);
             taskbar.setGroupIdForWindow(window, taskbarID);
@@ -438,8 +531,11 @@
       },
       'standalone.update'(model) {
         if (!standalone) throw new Error('窗口未启用独立模式');
+        const previous = standalone.activeContext();
+        const panel = standalone.inPanel();
         standalone.update(model);
         bar.appearance(model);
+        if (previous !== standalone.activeContext() || panel !== standalone.inPanel()) blockedPopups.refresh();
       },
       'tab.create'() {
         creating = true;
@@ -475,6 +571,20 @@
         if (appearance) bar.appearance(appearance);
         updateBar(tab);
       },
+      'tab.adopt'({ context, parent, request, url, origin, allowed, webRTC }) {
+        const t = tabs.get(context);
+        if (!standalone || !t || t.guarded || t.tab.closing || !request || t.popupRequest !== request ||
+            t.popupParent !== parent || !t.validOpener?.() || !isWeb(url)) return '';
+        methods['tab.policy']({ context, origin, allowed, webRTC });
+        // STATE_START may have preceded the first blocking WebRequest. Give
+        // STOP, 204 and network errors an identity even in that case.
+        startNavigation(t, url);
+        updateBar(t, url);
+        window.clearTimeout(t.expiry);
+        delete t.popupParent;
+        t.guarded = true;
+        return t.nav;
+      },
       'chrome.appearance'(appearance) { bar.appearance(appearance); },
       'chrome.focusAddress'({ context, draft, start, end }) {
         const t = state(context);
@@ -500,13 +610,26 @@
         // page has never received keyboard focus in the shared host window.
         if (neighbors.focusContent) tab.linkedBrowser.focus({ preventScroll: true });
       },
-      'tab.navigate'({ context, url, reload }) {
-        const t = state(context);
+      async 'tab.navigate'({ context, url, reload }) {
+        let t = state(context);
         if (!t.guarded || !isWeb(url)) throw new Error('无效网页地址');
+        if (standalone && !reload && !t.nav && t.browser.isRemoteBrowser && !t.browser.frameLoader?.remoteTab) {
+          t = await repairBlankTab(t);
+          if (!t) return 'renderer-unavailable';
+        }
         t.method = 'GET';
         updateBar(t, url);
         if (reload && t.browser.currentURI.spec === url) t.browser.reload();
-        else t.browser.loadURI(Services.io.newURI(url), { triggeringPrincipal: trusted });
+        else {
+          const uri = Services.io.newURI(url);
+          t.browser.loadURI(uri, { triggeringPrincipal: trusted });
+          // When a new tab's initial about:blank overlaps the first GET,
+          // Gecko can send only a location and STOP for the web document.
+          if (standalone && !t.nav) {
+            startNavigation(t, uri.spec);
+            event('browsingContext.navigationStarted', { context, navigation: t.nav, url: uri.spec });
+          }
+        }
       },
       'tab.stop'({ context }) {
         const t = state(context);
@@ -543,19 +666,15 @@
         const stop = [];
         if (!webRTC && t.rtcOrigin) stop.push('screen');
         for (const type of ['camera', 'microphone']) {
-          if (t.rtcOrigin && t.mediaPermissions?.[type] && (!webRTC || !allowed?.[type])) stop.push(type);
+          if (t.rtcOrigin && t.policy?.allowed?.[type] && (!webRTC || !allowed?.[type])) stop.push(type);
         }
         t.rtcOrigin = webRTC ? policyOrigin : '';
-        t.mediaPermissions = allowed;
+        t.policy = { origin: policyOrigin, allowed, webRTC: !!webRTC };
         if (stop.length && webrtcUI.browserHasStreams(t.browser)) {
           webrtcUI.clearPermissionsAndStopSharing(stop, t.browser);
         }
         setTabPermissions(t.browser.browsingContext, origin, allowed);
-        Services.ppmm.sharedData.set('shanshui.tab.' + t.browser.browserId, {
-          origin: policyOrigin,
-          allowed,
-          webRTC: !!webRTC
-        });
+        Services.ppmm.sharedData.set('shanshui.tab.' + t.browser.browserId, t.policy);
         Services.ppmm.sharedData.flush();
         return !webRTC && !!t.browser.browsingContext.currentWindowGlobal?.hasActivePeerConnections();
       },
@@ -608,6 +727,8 @@
       () => {
         if (standalone && !quitting && socket.readyState === WebSocket.OPEN) standalone.closing();
         quitting = true;
+        if (standalone) Services.obs.removeObserver(freshFormConnection, 'http-on-opening-request');
+        blockedPopups?.destroy();
         standalone?.destroy();
         bar.destroy();
         Services.obs.removeObserver(consoleListener, 'console-api-log-event');

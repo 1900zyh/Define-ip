@@ -38,13 +38,17 @@ func (b *standaloneBrowser) poll() error {
 			}
 		}
 		if b.profiles[p.key] == p && !p.session.Alive() {
+			if p.session.HasPendingEvents() {
+				b.notify()
+				return nil
+			}
 			// Handshake/channel loss invalidates this window. Preserve the session
 			// snapshot and release this instance's remaining workers and pipe peers.
 			b.snapshot()
 			return errors.New("浏览器内核的控制连接已中断")
 		}
 	}
-	if b.ready() && len(b.pendingRestore) > 0 {
+	if b.ready() && len(b.pendingRestore) > 0 && b.restoreSlotAvailable(time.Now()) {
 		b.restoreNext()
 		if len(b.pendingRestore) > 0 {
 			b.notify()
@@ -78,6 +82,7 @@ func (b *standaloneBrowser) drainRequests() {
 func (b *standaloneBrowser) event(p *standaloneProfile, e mullvad.Event) error {
 	var ev struct {
 		Context                           string
+		PopupParent                       string
 		URL                               string
 		Title                             string
 		CanGoBack, CanGoForward, Document bool
@@ -87,6 +92,9 @@ func (b *standaloneBrowser) event(p *standaloneProfile, e mullvad.Event) error {
 	}
 	if err := json.Unmarshal(e.Params, &ev); err != nil {
 		return err
+	}
+	if e.Method == mullvad.RequestPolicyEvent && ev.PopupParent != "" {
+		return b.resolvePopup(p, ev.PopupParent, ev.Context, ev.Request, ev.Document)
 	}
 	t := b.tabFor(p, ev.Context)
 	switch e.Method {
@@ -166,8 +174,12 @@ func (b *standaloneBrowser) event(p *standaloneProfile, e mullvad.Event) error {
 		}
 		urlChanged := t.url != ev.URL
 		finished := e.Method == "browsingContext.load" && t.loading
-		if !urlChanged && !finished && t.requested == ev.URL {
+		methodChanged := e.Method == "browsingContext.navigationCommitted" && t.postDocument != (t.method == "POST")
+		if !urlChanged && !finished && !methodChanged && t.requested == ev.URL {
 			return nil
+		}
+		if e.Method == "browsingContext.navigationCommitted" {
+			t.postDocument = t.method == "POST"
 		}
 		if finished {
 			t.loading = false
@@ -178,7 +190,7 @@ func (b *standaloneBrowser) event(p *standaloneProfile, e mullvad.Event) error {
 		t.url, t.requested = ev.URL, ev.URL
 		b.dirty = true
 		b.state(t)
-		if urlChanged {
+		if urlChanged || methodChanged {
 			b.snapshot()
 		}
 	case "browsingContext.navigationFailed", "network.fetchError":
@@ -186,11 +198,44 @@ func (b *standaloneBrowser) event(p *standaloneProfile, e mullvad.Event) error {
 			t.loading = false
 			t.retryOnConnect = !b.ready() && t.method == "GET"
 			t.panel = standalonePanel{Kind: "error", URL: ev.URL, Message: "网页暂时无法载入", CanRetry: t.method == "GET"}
+			if t.method == "POST" {
+				t.panel.Message = "未收到完整的提交结果。请先回到原站点核对状态，避免重复提交。"
+			}
 			b.dirty = true
 			b.state(t)
 		}
 	}
 	return nil
+}
+
+// Registration and authorization run in one request-pump turn. A later
+// management event could arrive after Gecko has already cancelled the POST.
+func (b *standaloneBrowser) resolvePopup(p *standaloneProfile, parent, id string, r mullvadRequest, document bool) error {
+	var t *standaloneTab
+	if document {
+		t = b.adoptPopup(p, parent, id, r)
+	}
+	allowed := b.authorize(t, r, true)
+	if !allowed {
+		b.engine.recordBlocked(addressTabName(r.URL), "新页面不符合当前浏览器的链路或站点策略")
+		b.dirty = true
+		if t != nil {
+			t.loading = false
+			if t.panel.Kind == "" {
+				t.panel = standalonePanel{Kind: "blocked", Message: "当前链路不允许访问该地址。"}
+			}
+		}
+	}
+	if t != nil && b.active == b.tabFor(p, parent) {
+		if err := b.selectTab(t); err != nil {
+			// The negative decision below also discards the native child.
+			_ = b.closeTab(t, true)
+			t, allowed = nil, false
+		}
+	}
+	return b.call(p, "request.decide", map[string]any{
+		"context": id, "request": r.ID, "allow": allowed, "keepPopup": t != nil,
+	}, nil)
 }
 
 func (b *standaloneBrowser) authorize(t *standaloneTab, r mullvadRequest, document bool) bool {
@@ -258,11 +303,6 @@ func (b *standaloneBrowser) action(p *standaloneProfile, t *standaloneTab, m sta
 			return b.openTab(addressTabName(address), address, PageOptions{KeepLogin: true, PolicyURL: addressPolicyOrigin}, false)
 		}
 		return b.navigate(t, address)
-	case "popup":
-		if !b.ready() || !isNavigableTabURL(m.URL) {
-			return nil
-		}
-		return b.openTab("新标签 · "+addressTabName(m.URL), m.URL, PageOptions{PolicyURL: t.policy.Origin(), KeepLogin: t.keep, SiteID: t.siteID, PermissionOrigin: t.permissionOrigin, Permissions: standalonePermissions(t), AllowWebRTC: t.webRTC}, false)
 	case "shortcut":
 		switch browserShortcut(m.Command) {
 		case shortcutNewTab:
