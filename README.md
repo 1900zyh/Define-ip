@@ -12,6 +12,12 @@
   <a href="https://t.me/+dKOc_qjMq505MDhh">Telegram 交流群 ↗</a>
 </p>
 
+**简化版快捷浏览器**
+
+在「国家 / 节点」选择本地 FlClash 配置、地区和节点，再点击「一键启动」。每个窗口对应的浏览器实例会自动分配独立端口。要同时使用两个地区，请使用不同的浏览器名称。关闭窗口后可以点击「换节点」并保留该实例资料。
+
+节点地区按名称推断。启动后点击「检测出口」查看 Cloudflare 实测的 IP 和地区。独立模式读取本机已有的节点，不更改 FlClash 全局设置。只支持本地配置内可识别的内置节点。若使用其他协议、远程节点提供器或自定义规则，请选择「本机端口」。
+
 山水·子房是一款 Windows 便携软件，将 SSH、SOCKS5 与 Tor 组合成可复用的链路，为独立浏览器和本地钱包分别指定访问路径，并提供远程终端与端口转发。
 
 <p align="center">
@@ -136,9 +142,12 @@ go build -mod=readonly -tags production -trimpath -buildvcs=auto `
 ### 生成便携包
 
 ```powershell
+& .\tools\prepare-mihomo.ps1
 node tools/update-third-party-licenses.mjs bin/shanshui.exe
 & .\tools\build-release.ps1 -SkipBuild
 ```
+
+打包前会从 Mihomo 官方发布页下载固定版本 v1.19.36 并核对压缩包和程序摘要。节点模式需要和主程序同目录的 `components/mihomo.exe`，请完整解压。源码调试时将校验后的 `.cache/mihomo.exe` 复制到 `bin/components/`。
 
 便携包输出到 `release/shanshui-<版本号>-windows-amd64.zip`。发行包内附 `VERSION.json`，记录版本、来源提交与程序 SHA-256。
 

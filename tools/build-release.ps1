@@ -26,6 +26,12 @@ $env:PATH = (Join-Path $root '.bin') + ';' + $env:PATH
 
 $exe = Join-Path $root 'bin\shanshui.exe'
 
+$coreHash = 'b52a72e207ada0074425e75e7bdf8c0cfdf30d5db507a6d9bc52acd7efa1a74b'
+$core = Join-Path $root '.cache/mihomo.exe'
+if (![IO.File]::Exists($core) -or (Get-FileHash -LiteralPath $core).Hash -ne $coreHash) {
+    throw 'Missing or invalid Mihomo. Run tools/prepare-mihomo.ps1 before packaging.'
+}
+
 $browserRelease = Get-Content -LiteralPath (Join-Path $root 'internal\mullvadruntime\release.json') -Raw | ConvertFrom-Json
 
 $releaseRoot = Join-Path $root 'release'
@@ -84,6 +90,9 @@ function Write-ReleasePayload([string]$packageDir) {
     New-Item -ItemType Directory -Path $wailsLicense -Force | Out-Null
     Copy-Item -LiteralPath (Join-Path $root 'internal\webview2\LICENSE-wails'), (Join-Path $root 'internal\webview2\NOTICE.md') -Destination $wailsLicense
     Copy-Item -LiteralPath (Join-Path $root 'build\licenses\THIRD-PARTY-GO.txt'), (Join-Path $root 'build\licenses\THIRD-PARTY-FRONTEND.txt') -Destination (Join-Path $packageDir 'licenses')
+    $components = New-Item -ItemType Directory -Path (Join-Path $packageDir 'components')
+    Copy-Item -LiteralPath $core -Destination (Join-Path $components.FullName 'mihomo.exe')
+    Copy-Item -LiteralPath (Join-Path $root 'build/licenses/mihomo-LICENSE') -Destination (Join-Path $packageDir 'licenses')
     $hash = (Get-FileHash -LiteralPath $targetExe -Algorithm SHA256).Hash.ToLowerInvariant()
     $size = (Get-Item -LiteralPath $targetExe).Length
     # -SkipBuild can package a binary built before the current checkout.
@@ -110,7 +119,10 @@ function Write-ReleasePayload([string]$packageDir) {
 
 启动
   双击 shanshui.exe。首次启动会在 exe 同级创建 data/ 目录。
-  先启动 FlClash，在「快捷浏览器」选择本机免认证 SOCKS5 端口，点击「一键启动」。
+  在「快捷浏览器」选择本地 FlClash 配置、国家或地区、节点和浏览器名称，然后点击「一键启动」。
+  每个浏览器单独分配端口，关窗后释放。地区按名称推断，请用「检测出口」验证。关闭窗口后可点击「换节点」。
+  节点模式仅读取本地配置，独立内核直接连接所选节点，不改变 FlClash 全局选择。切勿单独移动主程序。
+  也可先启动 FlClash，选择「本机端口」使用原来的免认证 SOCKS5 端口。
   旧浏览器显示「未绑定」时，先关闭对应窗口，再点「绑定并启动」。内置本机浏览器仍仅用于本机转发。
   新浏览器默认开启域名白名单。可在列表中单独切换，关闭后外部网站仍需通过绑定的链路。
   点击「检测出口」会经该线路访问 Cloudflare，显示本次请求的出口 IP 和国家或地区。分流规则可能让其他网站走不同出口。
@@ -124,6 +136,8 @@ function Write-ReleasePayload([string]$packageDir) {
   runtime/browser/        自动生成的浏览器控制程序（按主程序 SHA-256 分目录）
   runtime/mullvad/        首次使用时下载的 Mullvad Browser 组件及上游许可证
   LICENSE                 项目许可与原仓库地址
+  components/mihomo.exe   独立节点内核 Mihomo v1.19.36，未修改，许可证见 licenses/mihomo-LICENSE
+  对应源码                https://github.com/MetaCubeX/mihomo/tree/v1.19.36
   licenses/7zip/         内置解包工具的许可证和来源
   licenses/grab/          旧版下载缓存续传库的许可证
   licenses/go-download/   分段下载库的许可证
@@ -158,6 +172,9 @@ function Write-ReleasePayload([string]$packageDir) {
         executable = 'shanshui.exe'
         executableSha256 = $hash
         executableBytes = $size
+        nodeCore = 'components/mihomo.exe'
+        nodeCoreVersion = 'v1.19.36'
+        nodeCoreSha256 = $coreHash
         browserExecutable = "runtime/browser/$hash/shanshui-browser.exe"
         browserExecutableSha256 = $hash
         browserDelivery = 'created from main executable on first use'
@@ -167,7 +184,7 @@ function Write-ReleasePayload([string]$packageDir) {
         mullvadDelivery = 'download on first use'
     }
     $manifest | ConvertTo-Json -Depth 4 | Set-Content -LiteralPath (Join-Path $packageDir 'VERSION.json') -Encoding UTF8
-    "$hash *shanshui.exe" | Set-Content -LiteralPath (Join-Path $packageDir 'SHA256SUMS.txt') -Encoding ASCII
+    @("$hash *shanshui.exe", "$coreHash *components/mihomo.exe") | Set-Content -LiteralPath (Join-Path $packageDir 'SHA256SUMS.txt') -Encoding ASCII
 
     return $hash
 }
@@ -196,10 +213,15 @@ try {
         $archive = [IO.Compression.ZipFile]::OpenRead($stagedZip)
         try {
             $executables = @($archive.Entries | Where-Object { $_.FullName -like '*.exe' })
-            if ($executables.Count -ne 1 -or $executables[0].FullName -ne 'shanshui.exe') {
+            $packedCore = $archive.GetEntry('components/mihomo.exe')
+            if ($executables.Count -ne 2 -or !$archive.GetEntry('shanshui.exe') -or !$packedCore) {
                 throw 'Unexpected executable layout in portable ZIP'
             }
-            $stream = $executables[0].Open()
+            $stream = $packedCore.Open()
+            try { $actual = (Get-FileHash -InputStream $stream).Hash }
+            finally { $stream.Dispose() }
+            if ($actual -ne $coreHash) { throw 'ZIP contains an unexpected node core' }
+            $stream = $archive.GetEntry('shanshui.exe').Open()
             try { $packedHash = (Get-FileHash -InputStream $stream -Algorithm SHA256).Hash }
             finally { $stream.Dispose() }
             if ($packedHash -ne $hash) { throw 'ZIP executable does not match the staged build' }

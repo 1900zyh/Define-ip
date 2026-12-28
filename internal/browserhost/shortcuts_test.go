@@ -4,6 +4,7 @@ package browserhost
 
 import (
 	"context"
+	"fmt"
 	"net/http"
 	"net/http/httptest"
 	"runtime"
@@ -27,7 +28,8 @@ func TestBrowserShortcuts(t *testing.T) {
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Cache-Control", "no-store")
 		if r.URL.Path == "/two" {
-			secondPageRequests.Add(1)
+			_, _ = fmt.Fprintf(w, "shortcut test /two request %d", secondPageRequests.Add(1))
+			return
 		}
 		_, _ = w.Write([]byte("shortcut test " + r.URL.Path))
 	}))
@@ -163,6 +165,9 @@ func TestBrowserShortcuts(t *testing.T) {
 		t.Fatal("WebView2 did not handle F5")
 	}
 	wait("F5 reloads even during loading", func() bool { return secondPageRequests.Load() > before })
+	// A request reaching the server does not imply that WebView2 has committed
+	// the new document. A second reload during that navigation can be coalesced.
+	waitPageText(t, p, fmt.Sprintf("shortcut test /two request %d", secondPageRequests.Load()))
 	before = secondPageRequests.Load()
 	setModifiers(vkControl)
 	postKey(w.window.hwnd, wmKeyDown, 'R', 0)

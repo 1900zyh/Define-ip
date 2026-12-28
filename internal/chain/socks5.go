@@ -24,6 +24,8 @@ type SOCKS5 struct {
 	ProxyAddr string
 	Username  string
 	Password  string
+	// RequireAuth is used for private, per-browser loopback listeners only.
+	RequireAuth bool
 	// HandshakeTimeout bounds the SOCKS negotiation and target connection.
 	HandshakeTimeout time.Duration
 }
@@ -163,7 +165,9 @@ func (s *SOCKS5) handshake(conn net.Conn, target string) error {
 
 func (s *SOCKS5) negotiate(conn net.Conn) error {
 	methods := []byte{0x00}
-	if s.Username != "" || s.Password != "" {
+	if s.RequireAuth {
+		methods = []byte{0x02}
+	} else if s.Username != "" || s.Password != "" {
 		methods = append(methods, 0x02)
 	}
 	greeting := append([]byte{0x05, byte(len(methods))}, methods...)
@@ -179,6 +183,9 @@ func (s *SOCKS5) negotiate(conn net.Conn) error {
 	}
 	switch reply[1] {
 	case 0x00:
+		if s.RequireAuth {
+			return domain.NewError(domain.ErrAuth, "socks5 method", fmt.Errorf("private proxy authentication required"))
+		}
 		return nil
 	case 0x02:
 		return s.authenticate(conn)

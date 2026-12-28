@@ -148,3 +148,21 @@
   .qb-table .instance-name { gap: 8px; }
   .qb-table .instance-icon { width: 30px; height: 30px; font-size: 15px; }
 }
+
+.qb-nodes { grid-template-columns: minmax(136px, .85fr) minmax(150px, 1.45fr) minmax(158px, 1.12fr) clamp(145px, 14vw, 203px); }
+.qb-modes { grid-column: 1 / -1; display: flex; align-items: center; gap: 6px; }
+.qb-modes .btn { border-radius: 8px; font-size: 15px; color: var(--text-sub); height: 36px; padding-inline: 15px; }
+.qb-modes [aria-pressed='true'] { background: var(--accent-bg); color: var(--accent-text); font-weight: 650; }
+.qb-nodes .field { min-width: 0; }
+.qb-nodes .field select { width: 100%; height: 48px; font-size: 15px; font-weight: 600; border-radius: 8px; text-overflow: ellipsis; }
+.qb-table th:nth-child(2) { width: 11%; }
+.qb-table th:nth-child(3) { width: 17%; }
+.qb-table th:nth-child(4) { width: 12%; }
+.qb-table th:nth-child(5) { width: 18%; }
+.qb-table th:last-child { width: max(229px, 22%); }
+.qb-table .qb-change { padding-inline: 7px; background: transparent; color: var(--accent-text); }
+.qb-endpoint { display: grid; gap: 4px; }
+.qb-endpoint strong { color: var(--text); font-weight: 550; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.qb-endpoint small { font-size: 13px; }
+.qb-source { margin-left: auto; color: var(--text-sub); display: inline-flex; gap: 10px; align-items: center; font-size: 14px; }
+.qb-source select { height: 36px; min-width: 175px; border-radius: 8px; font-size: 14px; }

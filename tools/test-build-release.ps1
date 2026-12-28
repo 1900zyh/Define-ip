@@ -13,7 +13,7 @@ function Get-PackageState {
     ($files | ForEach-Object { $_.FullName + ' ' + (Get-FileHash -LiteralPath $_.FullName).Hash }) -join "|"
 }
 try {
-    $inputs = @('LICENSE', 'tools/build-release.ps1', 'internal/mullvadruntime/release.json',
+    $inputs = @('LICENSE', 'build/licenses/mihomo-LICENSE', 'tools/build-release.ps1', 'internal/mullvadruntime/release.json',
         'internal/mullvadruntime/extractor/License.txt', 'internal/mullvadruntime/extractor/README.md',
         'internal/mullvadruntime/licenses/grab-LICENSE.txt', 'internal/mullvadruntime/licenses/go-download-LICENSE.txt',
         'internal/torruntime/licenses/bine-LICENSE.txt', 'internal/wallet/licenses/THIRD-PARTY.txt',
@@ -31,8 +31,21 @@ try {
     try { & $script -Version '0.0.2' -SkipBuild | Out-Null } catch { $failed = $true }
     if (!$failed) { throw 'Packaging accepted a version different from VERSION' }
     if (Test-Path -LiteralPath $archive) { throw 'Version rejection created a package' }
+    $mockCore = Join-Path $fixture '.cache/mihomo.exe'
+    [void][IO.Directory]::CreateDirectory([IO.Path]::GetDirectoryName($mockCore))
+    [IO.File]::WriteAllText($mockCore, 'test core')
+    $failed = $false
+    try { Build-Fixture } catch { $failed = $true }
+    if (!$failed) { throw 'Packaging accepted an unknown core' }
+    # Substitute only the expected hash in the disposable test script.
+    $expected = (Get-FileHash -LiteralPath $mockCore).Hash
+    $scriptText = [IO.File]::ReadAllText($script).Replace('b52a72e207ada0074425e75e7bdf8c0cfdf30d5db507a6d9bc52acd7efa1a74b', $expected)
+    [IO.File]::WriteAllText($script, $scriptText)
     Build-Fixture
     $metadata = Get-Content -LiteralPath (Join-Path $package 'VERSION.json') -Raw | ConvertFrom-Json
+    if ($metadata.nodeCoreSha256 -ne $expected -or (Get-FileHash (Join-Path $package $metadata.nodeCore)).Hash -ne $expected) {
+        throw 'Wrong core in package'
+    }
     if ($metadata.name -ne '山水·子房') { throw 'Manifest product name differs from the current brand' }
     if ($metadata.gitCommit -ne 'unknown' -or $metadata.executableSha256 -ne (Get-FileHash -LiteralPath $exe).Hash) {
         throw 'Manifest attributed a fixture to the current checkout or recorded the wrong hash'
@@ -54,7 +67,7 @@ try {
             (Get-FileHash -LiteralPath (Join-Path $package 'LICENSE')).Hash -ne $sourceLicenseHash) {
             throw 'Packaged LICENSE differs from the original project license'
         }
-        foreach ($license in @('licenses/wails/LICENSE-wails', 'licenses/wails/NOTICE.md',
+        foreach ($license in @('licenses/mihomo-LICENSE', 'licenses/wails/LICENSE-wails', 'licenses/wails/NOTICE.md',
                 'licenses/THIRD-PARTY-GO.txt', 'licenses/THIRD-PARTY-FRONTEND.txt')) {
             $entry = $firstZip.GetEntry($license)
             if (!$entry -or !$entry.Length) { throw "Missing packaged third-party notice: $license" }

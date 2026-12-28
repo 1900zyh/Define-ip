@@ -31,7 +31,19 @@ export async function run() {
   const proxy = { id: 'p', name: 'FlClash', type: 'socks5', host: '127.0.0.1', port: 7890 }
   const routes = [{ id: 'r', name: '默认', hops: [{ kind: 'proxy', id: 'p' }] },
     { id: 'complex', name: '复杂链路', hops: [{ kind: 'server', id: 's' }, { kind: 'proxy', id: 'p' }] }]
+  const nodes = [
+    { id: 'us1', country: 'US', name: '西雅图', source: 'first', current: true },
+    { id: 'jp1', country: 'JP', name: '东京', source: 'second' },
+    { id: 'jp2', country: 'JP', name: '大阪', source: 'second' },
+    { id: 'us2', country: 'US', name: '纽约', source: 'second' },
+  ]
+  const choose = (label, value) => flushSync(() => {
+    const field = document.querySelector('select[aria-label="' + label + '"]')
+    field.value = value
+    field.dispatchEvent(new Event('change', { bubbles: true }))
+  })
   const defaults = {
+    discoverNodes: async () => nodes,
     browsers: [local, solo, linked, other], routes, proxies: [proxy], windows: {}, pending: new Set(), loading: false,
     discoverPorts: async () => [7891, 7890, 7890, 0, 65536],
     onStart: async (...args) => { starts.push(args); return args[2] || 'new' },
@@ -44,6 +56,8 @@ export async function run() {
     </NoticeContext.Provider>))
   draw({ browsers: [local] })
   await tick()
+  assert(name().value === '美国-浏览器-1', 'did not default to the current profile')
+  await click(document.querySelector('.qb-modes button:nth-child(2)'))
   assert(port().value === '7890' && name().value === '浏览器-7890', 'wrong initial selection')
   assert(!document.querySelector('tbody tr') && document.querySelectorAll('.qb-ports button').length === 2, 'reserved browser or invalid port')
   await click(start())
@@ -97,5 +111,30 @@ export async function run() {
   draw({ onStart: async () => { throw new Error('端口不可用') } })
   await click(start())
   assert(errors.includes('端口不可用') && !start().disabled, 'failure prevented retry')
-  return ['端口发现与手动输入', '窗口与连接状态区分', '复用与修复绑定', '保护内置及运行中的浏览器', '白名单与出口检测', '失败后可重试']
+  draw({})
+  await click(document.querySelector('.qb-modes button'))
+  choose('节点来源', 'second')
+  choose('国家或地区', 'US')
+  assert(name().value === '美国-浏览器-1', 'wrong region')
+  choose('国家或地区', 'JP')
+  choose('FlClash 节点', 'jp2')
+  await click(start())
+  assert(starts.at(-1)[0].nodeId === 'jp2' && starts.at(-1)[1] === '日本-浏览器-2', 'wrong node selection')
+  fill(name(), '办公')
+  assert(start().disabled, 'implicit change to existing browser')
+  await click(action('换节点 · 办公'))
+  await click(start())
+  const [choice, ,id] = starts.at(-1)
+  assert(id === 'a' && choice.previousPort === 7890 && choice.routeId === 'r' && choice.nodeId === 'jp2', 'wrong explicit rebind')
+  const bound = { ...linked, nodeId: 'jp2', routeId: 'flnode:jp2', nodePort: 23456 }
+  draw({ browsers: [bound], windows: { a: 'open' } })
+  assert(!action('换节点 · 办公') && document.querySelector('.qb-endpoint').textContent.includes('23456'), 'unsafe rebind or no port')
+  await click(action('检测出口 · 办公'))
+  assert(checks.at(-1).nodeId === 'jp2' && !checks.at(-1).port && snapshot().includes('日本'), 'incorrect active node check')
+  draw({ browsers: [bound] })
+  assert(!action('检测出口 · 办公') && !snapshot().includes('203.0.113.45'), 'stale exit after close')
+  draw({ browsers: [bound], discoverNodes: async () => nodes.slice(0, 1) })
+  await click(document.querySelector('.qb-refresh'))
+  assert(start().disabled && action('启动 · 办公').disabled, 'fell back after stale selection')
+  return ['配置与国家节点选择', '自动端口、换绑与失效保护', '端口发现与手动输入', '窗口与连接状态区分', '复用与修复绑定', '保护内置及运行中的浏览器', '白名单与出口检测', '失败后可重试']
 }

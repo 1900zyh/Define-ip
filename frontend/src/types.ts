@@ -129,6 +129,8 @@ export interface BrowserSavePayload {
 }
 
 export interface BrowserView {
+  nodeId?: string
+  nodePort?: number
   fixedLocal?: boolean
   iconColor?: string
   iconLabel?: string

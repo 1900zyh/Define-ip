@@ -82,6 +82,8 @@ type ForwardView struct {
 }
 
 type BrowserView struct {
+	NodeID                 string                          `json:"nodeId,omitempty"`
+	NodePort               int                             `json:"nodePort,omitempty"`
 	FixedLocal             bool                            `json:"fixedLocal,omitempty"`
 	IconLabel              string                          `json:"iconLabel"`
 	IconColor              string                          `json:"iconColor"`
@@ -241,12 +243,14 @@ func (d *desktopApp) forwardViews() []ForwardView {
 
 func (d *desktopApp) browserSummary(browser route.Browser) BrowserView {
 	view := BrowserView{
-		ID: browser.ID, Name: browser.Name, RouteID: browser.RouteID, Status: "stopped",
+		NodeID: browser.NodeID(),
+		ID:     browser.ID, Name: browser.Name, RouteID: browser.RouteID, Status: "stopped",
 		LocalOnly: browser.RouteID == "" || browser.ID == browseridentity.LocalID,
 	}
 	if rt := d.browserRuntimeByID(browser.ID); rt != nil {
 		status := rt.Status()
 		view.Status = d.browserWireStatus(status)
+		view.NodePort = nodePort(status)
 		view.Error = status.Error
 		for _, hop := range status.Hops {
 			if hop.Kind == route.HopTor && hop.State == string(route.HopConnecting) && hop.Bootstrap != nil {
@@ -282,6 +286,9 @@ func (d *desktopApp) browserViews() []BrowserView {
 		view.IconColor = fmt.Sprintf("#%02x%02x%02x", color.R, color.G, color.B)
 		view.IconLabel = browseridentity.IconLabel(browser.Name)
 		view.RouteName = routes[view.RouteID]
+		if view.NodeID != "" {
+			view.RouteName = "独立节点"
+		}
 		view.HostKey = browseridentity.For(browser.ID, browser.RouteID).HostKey
 		view.LegacyID = browser.LegacyTunnelID
 		view.Whitelist = browserpolicy.NormalizeValues(whitelists[browser.ID])

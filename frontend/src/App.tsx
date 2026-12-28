@@ -19,7 +19,7 @@ import { WalletPage } from './wallet/WalletPage'
 import { TorPage } from './pages/TorPage'
 import { ForwardsPage } from './pages/ForwardsPage'
 import { BrowsersPage } from './pages/BrowsersPage'
-import { QuickBrowsersPage, type QuickBinding } from './pages/QuickBrowsersPage'
+import { QuickBrowsersPage, type QuickBinding, type QuickNode, type NodeChoice } from './pages/QuickBrowsersPage'
 import { LogsPage } from './pages/LogsPage'
 import { SettingsPage } from './pages/SettingsPage'
 import { savedTheme, useWindowTheme, type ThemePreference } from './lib/theme'
@@ -237,7 +237,8 @@ export default function App() {
       const tor = Array.isArray(data.hops) ? data.hops.find((hop: any) => hop.kind === 'tor' && hop.state === 'connecting' && typeof hop.bootstrap === 'number') : undefined
       setBrowsers((previous) =>
         previous.map((browser) =>
-          browser.id === data.browserId ? { ...browser, status, error: data.error ?? '', torBootstrap: tor?.bootstrap } : browser,
+          browser.id === data.browserId && (!data.routeId || data.routeId === browser.routeId)
+            ? { ...browser, status, error: data.error ?? '', nodePort: data.nodePort || undefined, torBootstrap: tor?.bootstrap } : browser,
         ),
       )
     })
@@ -573,21 +574,30 @@ export default function App() {
     const result = await request<{ ports: number[] | null }>('quick:ports', {}, 'quick:ports-result', 'quick:ports-error', newRequestId())
     return result.ports ?? []
   }
-  const startQuickBrowser = async (port: number, name: string, browserId?: string) => {
+  const discoverNodes = async () => {
+    const result = await request<{ nodes: QuickNode[] }>('quick:nodes', {}, 'quick:nodes-result', 'quick:nodes-error', newRequestId())
+    return result.nodes
+  }
+  const startQuickBrowser = async (target: number | NodeChoice, name: string, browserId?: string) => {
     const beforePrepare = stopAllSeq.current
-    const saved = await request<{ id: string; routeId: string }>('quick:prepare', { port, name, browserId },
+    const binding = typeof target === 'number' ? { port: target } : target
+    const saved = await request<{ id: string; routeId: string }>('quick:prepare', { ...binding, name, browserId },
       'quick:prepare-result', 'quick:prepare-error', newRequestId())
-    if (beforePrepare !== stopAllSeq.current) return saved.id
+    if (beforePrepare !== stopAllSeq.current) return ''
     // The list event may not have rendered yet. Use the committed identity and
     // require this exact route and port even after a lengthy component download.
     if (!saved.id || !saved.routeId) throw new Error('浏览器尚未绑定链路，请重新启动')
     setBrowserSelection(saved.id)
-    await launch(saved.id, JSON.stringify(['quick', saved.routeId, port]), async active => {
+    if (typeof target !== 'number' && saved.routeId !== 'flnode:' + target.nodeId) throw new Error('绑定已变更，请重试')
+    let opened = false
+    await launch(saved.id, JSON.stringify(['quick', saved.routeId, target]), async active => {
       if (!await browserRuntime.ensureReady() || !active()) return
-      await request('browser:open', { browserId: saved.id, expectedRouteId: saved.routeId, expectedQuickPort: port },
+      const portCheck = typeof target === 'number' ? { expectedQuickPort: target } : {}
+      await request('browser:open', { browserId: saved.id, expectedRouteId: saved.routeId, ...portCheck },
         'browser:opened', 'browser:open-error', newRequestId(), 120000)
+      opened = active()
     })
-    return saved.id
+    return opened ? saved.id : ''
   }
   const checkQuickExit = (binding: QuickBinding) => request<{ ip: string; country: string }>(
     'quick:exit', binding, 'quick:exit-result', 'quick:exit-error', newRequestId())
@@ -802,7 +812,7 @@ export default function App() {
           {page === 'quick' && !startupLocked && (
             <QuickBrowsersPage browsers={browsers} routes={routes} proxies={proxies} windows={windows} pending={pending}
               loading={!listsLoaded.browsers || !listsLoaded.routes || !listsLoaded.proxies}
-              discoverPorts={discoverPorts} onStart={startQuickBrowser} onExit={checkQuickExit} onWhitelist={setQuickWhitelist}
+              discoverPorts={discoverPorts} discoverNodes={discoverNodes} onStart={startQuickBrowser} onExit={checkQuickExit} onWhitelist={setQuickWhitelist}
               onManage={id => { setBrowserSelection(id); setPage('browsers') }} />
           )}
           {page === 'servers' && (

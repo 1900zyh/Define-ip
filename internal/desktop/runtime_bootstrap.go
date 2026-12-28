@@ -11,6 +11,7 @@ import (
 	"github.com/shanshuiapi/shanshui-zifang/internal/forwardgroup"
 	"github.com/shanshuiapi/shanshui-zifang/internal/mullvad"
 	"github.com/shanshuiapi/shanshui-zifang/internal/profile"
+	"github.com/shanshuiapi/shanshui-zifang/internal/quickproxy"
 	"github.com/shanshuiapi/shanshui-zifang/internal/route"
 	"github.com/shanshuiapi/shanshui-zifang/internal/sshauth"
 	"github.com/shanshuiapi/shanshui-zifang/internal/torruntime"
@@ -152,13 +153,35 @@ func (d *desktopApp) ensureBrowserRuntimeLocked(browser route.Browser) (*browser
 	if d.routeManager == nil {
 		return nil, fmt.Errorf("链路运行时尚未初始化")
 	}
-	rt, err := browserruntime.Start(browser, d.routeManager, browserruntime.Options{
+	var provider browserruntime.SessionProvider = d.routeManager
+	var core *quickproxy.NodeCore
+	if nodeID := browser.NodeID(); nodeID != "" {
+		// Keep the per-browser command lock but allow other windows to proceed
+		// while the pinned helper loads and authenticates its private listener.
+		err := d.browserIOLocked(func() error {
+			var err error
+			core, err = quickproxy.OpenNode(nodeID)
+			return err
+		})
+		if err != nil {
+			return nil, err
+		}
+		if now, ok := d.findBrowser(browser.ID); !ok || now.RouteID != browser.RouteID || d.browserQuitting() {
+			core.Close()
+			return nil, fmt.Errorf("节点绑定已更改，请重新打开")
+		}
+		provider = core
+	}
+	rt, err := browserruntime.Start(browser, provider, browserruntime.Options{
 		AllowAll: browser.DomainWhitelistOff(),
 		OnStatus: func(status route.Status) {
 			d.onBrowserRouteStatus(browser.ID, status)
 		},
 	})
 	if err != nil {
+		if core != nil {
+			core.Close()
+		}
 		return nil, err
 	}
 	d.runtimeMu.Lock()
@@ -193,7 +216,7 @@ func (d *desktopApp) onBrowserRouteStatus(browserID string, status route.Status)
 	if d.app != nil {
 		d.app.Event.Emit("browser:route-status", map[string]any{
 			"browserId": browserID, "state": status.State, "status": wire, "error": status.Error,
-			"hops": status.Hops,
+			"hops": status.Hops, "routeId": status.RouteID, "nodePort": nodePort(status),
 		})
 		d.emitServerList()
 	}

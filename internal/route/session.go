@@ -198,6 +198,24 @@ type Session struct {
 	hostKeyRejectedCh chan struct{}
 }
 
+// NewPrivateProxySession uses a browser-owned, authenticated loopback listener.
+// Its ephemeral endpoint never enters the shared route registry or disk.
+func NewPrivateProxySession(key, routeID string, proxy *chain.SOCKS5, onStatus func(Status)) (*Session, error) {
+	if proxy == nil || proxy.Base == nil || !proxy.RequireAuth || proxy.Password == "" {
+		return nil, fmt.Errorf("missing private proxy")
+	}
+	s, err := NewSession(SessionConfig{
+		Key: key, RouteID: routeID, OnStatus: onStatus,
+		Hops:    []HopConfig{{Kind: HopProxy, ID: routeID, Name: "独立节点", Address: proxy.ProxyAddr}},
+		HostKey: func(HostKeyWaiter, string, string) ssh.HostKeyCallback { return nil },
+	})
+	if err != nil {
+		return nil, err
+	}
+	s.hops[0].socks = proxy
+	return s, nil
+}
+
 func NewSession(cfg SessionConfig) (*Session, error) {
 	if len(cfg.Hops) == 0 {
 		return nil, domain.NewError(domain.ErrConfig, "route session", fmt.Errorf("route has no hops"))

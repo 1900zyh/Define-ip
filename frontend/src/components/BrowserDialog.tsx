@@ -82,6 +82,7 @@ export function BrowserDialog({ browser, routeLocked, routes, onClose, onSave }:
           <span>绑定链路</span>
           <select value={routeId} disabled={browser?.fixedLocal || routeLocked} onChange={(event) => setRouteId(event.target.value)}>
             <option value="">不绑定（仅本机）</option>
+            {browser?.nodeId && <option value={browser.routeId}>独立节点（在快捷浏览器中切换）</option>}
             {routes.map((route) => (
               <option key={route.id} value={route.id}>{route.name}</option>
             ))}

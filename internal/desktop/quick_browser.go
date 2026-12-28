@@ -52,13 +52,36 @@ func (d *desktopApp) quickRequest(ctx context.Context, action string, m map[stri
 	id, _ := m["browserId"].(string)
 	port := quickPort(m["port"])
 	routeID, _ := m["routeId"].(string)
+	nodeID, _ := m["nodeId"].(string)
+	if action == "quick:whitelist" || action == "quick:exit" {
+		if strings.HasPrefix(routeID, route.NodeRoutePrefix) || nodeID != "" {
+			if nodeID == "" || routeID != route.NodeRoutePrefix+nodeID || id == "" || port != 0 {
+				return nil, errors.New("节点绑定已变更，请刷新后重试")
+			}
+		}
+	}
 	switch action {
+	case "quick:nodes":
+		nodes, err := quickproxy.Nodes()
+		return map[string]any{"nodes": nodes}, err
 	case "quick:ports":
 		ports, err := quickproxy.Discover(ctx)
 		return map[string]any{"ports": ports}, err
 	case "quick:prepare":
 		name, _ := m["name"].(string)
-		browser, err := d.prepareQuickBrowser(ctx, id, name, port)
+		var browser route.Browser
+		var err error
+		if _, specified := m["nodeId"]; specified {
+			if nodeID == "" || port != 0 {
+				return nil, errors.New("请先选择节点")
+			}
+			if err = quickproxy.ValidateNode(nodeID); err != nil {
+				return nil, err
+			}
+			browser, err = d.bindNode(ctx, id, name, nodeID, routeID, quickPort(m["previousPort"]))
+		} else {
+			browser, err = d.prepareQuickBrowser(ctx, id, name, port)
+		}
 		if err != nil {
 			return nil, err
 		}
@@ -79,6 +102,10 @@ func (d *desktopApp) quickRequest(ctx context.Context, action string, m map[stri
 		}
 		return map[string]any{"id": id}, nil
 	case "quick:exit":
+		if nodeID != "" {
+			info, err := d.nodeExit(ctx, id, routeID)
+			return map[string]any{"ip": info.IP, "country": info.Country}, err
+		}
 		info, err := d.quickExit(ctx, id, routeID, port)
 		return map[string]any{"ip": info.IP, "country": info.Country}, err
 	}

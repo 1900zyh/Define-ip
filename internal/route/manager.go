@@ -470,7 +470,7 @@ func (m *Manager) Validate() []ValidationIssue {
 			})
 			continue
 		}
-		if browser.RouteID == "" {
+		if browser.RouteID == "" || browser.NodeID() != "" {
 			continue
 		}
 		if _, ok := snapshot.Route(browser.RouteID); !ok {

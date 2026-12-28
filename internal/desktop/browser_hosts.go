@@ -374,6 +374,12 @@ func (d *desktopApp) ensureBrowserHostLocked(req OpenBrowserRequest) (*browsercl
 		d.stopBrowserRuntimeLocked(browserID)
 	}
 	if slot.host != nil {
+		if browser.NodeID() != "" {
+			rt := d.browserRuntimeByID(browserID)
+			if rt == nil || rt.Browser().RouteID != browser.RouteID || rt.Status().State == string(route.StateStopped) {
+				return nil, fmt.Errorf("独立节点已停止，请先关闭窗口再重新启动")
+			}
+		}
 		if err := d.checkQuickRuntime(req, slot.proxyAddr); err != nil {
 			return nil, err
 		}
@@ -404,7 +410,7 @@ func (d *desktopApp) ensureBrowserHostLocked(req OpenBrowserRequest) (*browsercl
 	proxyAddr := "127.0.0.1:1"
 	failClosed := true
 	if rt, err := d.launchRuntimeLocked(browser, req); err != nil {
-		if req.ExpectedQuickPort != 0 {
+		if req.ExpectedQuickPort != 0 || browser.NodeID() != "" {
 			return nil, fmt.Errorf("链路不可用：%w", err)
 		}
 		log.Printf("browser route unavailable (%s): %v", browserID, err)
@@ -663,7 +669,12 @@ func (d *desktopApp) recordBrowserState(host *browserclient.Host, state browserc
 		delete(d.browserTunnelHost, state.TunnelID)
 		slot.startup = nil
 		d.emitBrowserWindowsLocked()
-		d.scheduleIdleCloseLocked(slot)
+		if rt := d.browserRuntimeByID(state.TunnelID); rt != nil && rt.Browser().NodeID() != "" {
+			// Never keep the selected outbound or its port alive after close.
+			go d.closeIdleBrowserHost(slot.key)
+		} else {
+			d.scheduleIdleCloseLocked(slot)
+		}
 	}
 	for _, site := range removed {
 		log.Printf("browser tab closed: browser=%q", state.TunnelID)

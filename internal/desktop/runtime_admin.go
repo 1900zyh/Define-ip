@@ -27,7 +27,7 @@ func init() {
 		"forward:list-request", "forward:save", "forward:delete", "forward:start", "forward:stop",
 		"browser:list-request", "browser:save", "browser:delete", "browser:open",
 		"browser:whitelist-save",
-		"quick:ports", "quick:prepare", "quick:exit", "quick:whitelist",
+		"quick:ports", "quick:nodes", "quick:prepare", "quick:exit", "quick:whitelist",
 	}
 	for _, name := range events {
 		application.RegisterEvent[map[string]any](name)
@@ -70,7 +70,7 @@ func (d *desktopApp) registerRuntimeEvents(app *application.App) {
 	app.Event.On("browser:delete", d.onBrowserDelete)
 	app.Event.On("browser:open", d.onBrowserOpen)
 	app.Event.On("browser:whitelist-save", d.onBrowserWhitelistSave)
-	for _, name := range []string{"quick:ports", "quick:prepare", "quick:exit", "quick:whitelist"} {
+	for _, name := range []string{"quick:ports", "quick:nodes", "quick:prepare", "quick:exit", "quick:whitelist"} {
 		app.Event.On(name, d.onQuickBrowser)
 	}
 }
@@ -979,7 +979,7 @@ func (d *desktopApp) onBrowserSave(event *application.CustomEvent) {
 	id := stringValue(m["id"])
 	existing, hasExisting := d.findBrowser(id)
 	routeID := stringValue(m["routeId"])
-	if routeID != "" {
+	if routeID != "" && !(hasExisting && existing.NodeID() != "" && existing.RouteID == routeID) {
 		if _, ok := d.findRoute(routeID); !ok {
 			d.emitRuntimeError("browser:save-error", requestID, "绑定的链路不存在")
 			return

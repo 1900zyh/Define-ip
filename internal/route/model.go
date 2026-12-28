@@ -1,6 +1,7 @@
 package route
 
 import (
+	"encoding/hex"
 	"fmt"
 	"net"
 	"strings"
@@ -24,6 +25,9 @@ const (
 
 	// LocalBrowserID is the logical identity of the local-only browser.
 	LocalBrowserID = "__local__"
+	// Private routes have no persistent listener and are resolved only by the
+	// owning browser. Other consumers cannot acquire them from the manager.
+	NodeRoutePrefix = "flnode:"
 
 	ProxyTypeSOCKS5 = "socks5"
 
@@ -143,6 +147,17 @@ func (b Browser) EffectiveSessionRestoreMode() BrowserSessionRestoreMode {
 	return NormalizeSessionRestoreMode(b.SessionRestoreMode)
 }
 
+func (b Browser) NodeID() string {
+	id, ok := strings.CutPrefix(b.RouteID, NodeRoutePrefix)
+	if !ok || b.ID == LocalBrowserID || len(id) != 32 {
+		return ""
+	}
+	if _, err := hex.DecodeString(id); err != nil {
+		return ""
+	}
+	return id
+}
+
 // DomainWhitelistOff reports whether this browser skips the domain whitelist.
 // Only a browser bound to a route has external traffic, so a local-only browser
 // always reports false and keeps its loopback-only policy.
@@ -204,6 +219,9 @@ func (p Proxy) ValidateShape() error {
 }
 
 func (r Route) ValidateShape() error {
+	if strings.HasPrefix(r.ID, NodeRoutePrefix) {
+		return fmt.Errorf("保留的浏览器节点标识")
+	}
 	if strings.TrimSpace(r.ID) == "" {
 		return fmt.Errorf("route id is required")
 	}
@@ -244,6 +262,9 @@ func (f ForwardRule) ValidateShape() error {
 }
 
 func (b Browser) ValidateShape() error {
+	if strings.HasPrefix(b.RouteID, NodeRoutePrefix) && b.NodeID() == "" {
+		return fmt.Errorf("独立节点标识无效")
+	}
 	if strings.TrimSpace(b.ID) == "" {
 		return fmt.Errorf("browser id is required")
 	}

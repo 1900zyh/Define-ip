@@ -65,6 +65,42 @@ func (s *Store) EnsureQuickBrowser(browser route.Browser, port int, newID func(s
 	return browser, nil
 }
 
+// BindBrowserNode persists only an opaque profile-scoped node ID. The listener
+// and its random password are private to the runtime, including on restart.
+func (s *Store) BindBrowserNode(b route.Browser, create bool, nodeID string, previousPort int) (route.Browser, error) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	index, err := quickBrowserIndex(s.state.Browsers, b.ID, b.Name)
+	if err != nil {
+		return route.Browser{}, err
+	}
+	if strings.TrimSpace(b.Name) == "" || create != (index < 0) || (!create && s.state.Browsers[index] != b) || (create && (b.RouteID != "" || slices.Contains(s.state.DeletedBrowserSessions, b.ID))) {
+		return route.Browser{}, errors.New("浏览器已更改，请刷新后重试")
+	}
+	if b.RouteID != "" && b.NodeID() == "" {
+		if _, port := s.quickBindingLocked(b.ID); port == 0 || port != previousPort {
+			return route.Browser{}, errors.New("原链路已更改或不属于快捷浏览器")
+		}
+	}
+	if b.NodeID() != "" && b.NodeID() == nodeID {
+		return b, nil
+	}
+	b.RouteID = route.NodeRoutePrefix + nodeID
+	if err := b.ValidateShape(); err != nil {
+		return route.Browser{}, err
+	}
+	next := cloneState(s.state)
+	if create {
+		next.Browsers = append(next.Browsers, b)
+	} else {
+		next.Browsers[index] = b
+	}
+	if err := s.commitLocked(next); err != nil {
+		return route.Browser{}, err
+	}
+	return b, nil
+}
+
 // QuickBrowserPort reports the actual endpoint of this identity's saved
 // binding. Display names never determine the endpoint.
 func (s *Store) QuickBrowserPort(browserID string) (int, bool) {
@@ -80,7 +116,8 @@ func (s *Store) SetQuickBrowserWhitelist(browserID, routeID string, port int, en
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	index, currentPort := s.quickBindingLocked(browserID)
-	if currentPort == 0 || currentPort != port || s.state.Browsers[index].RouteID != routeID {
+	isNode := index >= 0 && s.state.Browsers[index].NodeID() != "" && port == 0
+	if (!isNode && (currentPort == 0 || currentPort != port)) || s.state.Browsers[index].RouteID != routeID {
 		return errors.New("本机代理配置已变更，请刷新后再设置白名单")
 	}
 	if s.state.Browsers[index].DisableDomainWhitelist == !enabled {
