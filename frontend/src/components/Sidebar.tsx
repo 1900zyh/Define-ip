@@ -3,16 +3,23 @@ import type { PageKey } from '../types'
 
 const groups: { label: string; items: { key: PageKey; label: string; icon: IconName }[] }[] = [
   {
+    label: '工作区',
+    items: [
+      { key: 'quick', label: '快捷浏览器', icon: 'bolt' },
+      { key: 'browsers', label: '浏览器', icon: 'browser' },
+      { key: 'wallet', label: '钱包', icon: 'wallet' },
+    ],
+  },
+  {
     label: '网络资源',
     items: [
       { key: 'servers', label: '服务器', icon: 'server' },
       { key: 'proxies', label: '代理', icon: 'globe' },
       { key: 'tor', label: 'Tor 网络', icon: 'shield' },
       { key: 'routes', label: '链路', icon: 'chain' },
-      { key: 'forwards', label: '转发', icon: 'forward' },
+      { key: 'forwards', label: '转发', icon: 'transfer' },
     ],
   },
-  { label: '工作区', items: [{ key: 'browsers', label: '浏览器', icon: 'site' }, { key: 'wallet', label: '钱包', icon: 'wallet' }] },
   {
     label: '应用',
     items: [
@@ -41,7 +48,7 @@ export function Sidebar({ page, onNavigate }: SidebarProps) {
                 aria-current={page === item.key ? 'page' : undefined}
                 onClick={() => onNavigate(item.key)}
               >
-                <Icon name={item.icon} size={15} className="nav-icon" />
+                <Icon name={item.icon} size={19} className="nav-icon" />
                 <span className="nav-label">{item.label}</span>
               </button>
             ))}

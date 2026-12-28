@@ -19,6 +19,7 @@ import { WalletPage } from './wallet/WalletPage'
 import { TorPage } from './pages/TorPage'
 import { ForwardsPage } from './pages/ForwardsPage'
 import { BrowsersPage } from './pages/BrowsersPage'
+import { QuickBrowsersPage, type QuickBinding } from './pages/QuickBrowsersPage'
 import { LogsPage } from './pages/LogsPage'
 import { SettingsPage } from './pages/SettingsPage'
 import { savedTheme, useWindowTheme, type ThemePreference } from './lib/theme'
@@ -55,7 +56,7 @@ type AppSettingsState = {
 export default function App() {
   const browserRuntime = useComponentRuntime('browser')
   const torRuntime = useComponentRuntime('tor')
-  const [page, setPage] = useState<PageKey>('servers')
+  const [page, setPage] = useState<PageKey>('quick')
   const [walletTarget, setWalletTarget] = useState<WalletTarget | null>(null)
   const clearWalletTarget = useCallback(() => setWalletTarget(null), [])
   const [routeSelection, setRouteSelection] = useState<string | null>(null)
@@ -67,6 +68,7 @@ export default function App() {
   const [browsers, setBrowsers] = useState<BrowserView[]>([])
   const [browserSelection, setBrowserSelection] = useState<string | null>(null)
   const { windows, pending, launchTimes, launch } = useBrowserWindows()
+  const stopAllSeq = useRef(0)
   const [listsLoaded, setListsLoaded] = useState({
     servers: false,
     proxies: false,
@@ -280,6 +282,7 @@ export default function App() {
       if (event?.data?.migrated) setMigrationReport(event.data as MigrationReport)
     })
     const offStopAll = Events.On('ui:stop-all', () => {
+      stopAllSeq.current++
       showToast('已停止全部服务器、浏览器链路和转发')
     })
     const offProfileBackups = Events.On('profile:backups', (event: any) => {
@@ -566,6 +569,31 @@ export default function App() {
     })
   }
 
+  const discoverPorts = async () => {
+    const result = await request<{ ports: number[] | null }>('quick:ports', {}, 'quick:ports-result', 'quick:ports-error', newRequestId())
+    return result.ports ?? []
+  }
+  const startQuickBrowser = async (port: number, name: string, browserId?: string) => {
+    const beforePrepare = stopAllSeq.current
+    const saved = await request<{ id: string; routeId: string }>('quick:prepare', { port, name, browserId },
+      'quick:prepare-result', 'quick:prepare-error', newRequestId())
+    if (beforePrepare !== stopAllSeq.current) return saved.id
+    // The list event may not have rendered yet. Use the committed identity and
+    // require this exact route and port even after a lengthy component download.
+    if (!saved.id || !saved.routeId) throw new Error('浏览器尚未绑定链路，请重新启动')
+    setBrowserSelection(saved.id)
+    await launch(saved.id, JSON.stringify(['quick', saved.routeId, port]), async active => {
+      if (!await browserRuntime.ensureReady() || !active()) return
+      await request('browser:open', { browserId: saved.id, expectedRouteId: saved.routeId, expectedQuickPort: port },
+        'browser:opened', 'browser:open-error', newRequestId(), 120000)
+    })
+    return saved.id
+  }
+  const checkQuickExit = (binding: QuickBinding) => request<{ ip: string; country: string }>(
+    'quick:exit', binding, 'quick:exit-result', 'quick:exit-error', newRequestId())
+  const setQuickWhitelist = (binding: QuickBinding, enabled: boolean) => request<void>(
+    'quick:whitelist', { ...binding, enabled }, 'quick:whitelist-result', 'quick:whitelist-error', newRequestId())
+
   const saveSite = async (payload: {
     id: string
     name: string
@@ -771,6 +799,12 @@ export default function App() {
           setPage(next)
         }} />
         <main className="main">
+          {page === 'quick' && !startupLocked && (
+            <QuickBrowsersPage browsers={browsers} routes={routes} proxies={proxies} windows={windows} pending={pending}
+              loading={!listsLoaded.browsers || !listsLoaded.routes || !listsLoaded.proxies}
+              discoverPorts={discoverPorts} onStart={startQuickBrowser} onExit={checkQuickExit} onWhitelist={setQuickWhitelist}
+              onManage={id => { setBrowserSelection(id); setPage('browsers') }} />
+          )}
           {page === 'servers' && (
             <ServersPage servers={servers} routes={routes} loading={!listsLoaded.servers} onSave={saveServer} onDelete={deleteServer} onConnect={connectServer} onStop={stopServer} onOpenTerminal={openTerminal} onTest={testServer} onTestDraft={testServerDraft} onResetHostKey={resetHostKey} />
           )}

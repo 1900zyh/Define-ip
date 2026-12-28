@@ -61,12 +61,13 @@ func appVersion(versionText string) string {
 
 // OpenBrowserRequest is emitted by the frontend when the user opens a site.
 type OpenBrowserRequest struct {
-	ExpectedRouteID string `json:"expectedRouteId,omitempty"`
-	SiteID          string `json:"siteId"`
-	SiteName        string `json:"siteName"`
-	TunnelID        string `json:"tunnelId,omitempty"`
-	BrowserID       string `json:"browserId,omitempty"`
-	URL             string `json:"url"`
+	ExpectedRouteID   string `json:"expectedRouteId,omitempty"`
+	ExpectedQuickPort int    `json:"expectedQuickPort,omitempty"`
+	SiteID            string `json:"siteId"`
+	SiteName          string `json:"siteName"`
+	TunnelID          string `json:"tunnelId,omitempty"`
+	BrowserID         string `json:"browserId,omitempty"`
+	URL               string `json:"url"`
 }
 
 // AppEnv is emitted to the frontend once the window runtime is ready.
@@ -367,7 +368,7 @@ func Run(assets fs.FS, trayIcon []byte, version string) {
 
 	mainWindow := app.Window.NewWithOptions(application.WebviewWindowOptions{
 		Name:             "main",
-		Title:            "山水·子房 · 安全链路",
+		Title:            "山水·子房 · 简化版",
 		Width:            platform.DefaultWindowWidth,
 		Height:           platform.DefaultWindowHeight,
 		MinWidth:         1080,

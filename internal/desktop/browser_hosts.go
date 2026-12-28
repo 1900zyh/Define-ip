@@ -14,6 +14,7 @@ import (
 	"github.com/shanshuiapi/shanshui-zifang/internal/browseridentity"
 	"github.com/shanshuiapi/shanshui-zifang/internal/browserpolicy"
 	"github.com/shanshuiapi/shanshui-zifang/internal/browserprotocol"
+	"github.com/shanshuiapi/shanshui-zifang/internal/browserruntime"
 	"github.com/shanshuiapi/shanshui-zifang/internal/browsersession"
 	"github.com/shanshuiapi/shanshui-zifang/internal/mullvad"
 	"github.com/shanshuiapi/shanshui-zifang/internal/mullvadruntime"
@@ -140,6 +141,9 @@ func (d *desktopApp) openBrowserHost(req OpenBrowserRequest) error {
 	if req.ExpectedRouteID != "" && browser.RouteID != req.ExpectedRouteID {
 		return fmt.Errorf("浏览器绑定的链路已变更，请重新选择")
 	}
+	if req.ExpectedQuickPort != 0 && !d.quickBindingMatches(req) {
+		return fmt.Errorf("本机代理配置已变更，请重新启动")
+	}
 	if req.SiteID != "" && d.siteForRequest(req) == nil {
 		return fmt.Errorf("站点已修改或移除，请重新选择")
 	}
@@ -152,13 +156,14 @@ func (d *desktopApp) openBrowserHost(req OpenBrowserRequest) error {
 	slot.browserID = browserID
 	d.cancelBrowserTimersLocked(slot)
 	slot.restartAttempts = 0
-	if req.URL == "" {
-		return d.openBrowserLocked(slot, nil)
+	var requests []OpenBrowserRequest
+	if req.URL != "" {
+		requests = []OpenBrowserRequest{req}
 	}
-	return d.openBrowserLocked(slot, []OpenBrowserRequest{req})
+	return d.openBrowserLocked(slot, req, requests)
 }
 
-func (d *desktopApp) openBrowserLocked(slot *browserHostSlot, requests []OpenBrowserRequest) error {
+func (d *desktopApp) openBrowserLocked(slot *browserHostSlot, launch OpenBrowserRequest, requests []OpenBrowserRequest) error {
 	browserID := slot.browserID
 	_, open := d.browserTunnelHost[browserID]
 	open = open && slot.host != nil && slot.host.Alive()
@@ -172,8 +177,11 @@ func (d *desktopApp) openBrowserLocked(slot *browserHostSlot, requests []OpenBro
 			}
 		}()
 	}
-	host, err := d.ensureBrowserHostLocked(browserID)
+	host, err := d.ensureBrowserHostLocked(launch)
 	if err != nil {
+		if !open {
+			d.scheduleIdleCloseLocked(slot)
+		}
 		return err
 	}
 	name, status := d.browserDisplay(browserID)
@@ -304,7 +312,52 @@ func (d *desktopApp) allowTunnelHostOnce(browserID, host string) {
 	}
 }
 
-func (d *desktopApp) ensureBrowserHostLocked(browserID string) (*browserclient.Host, error) {
+func matchesQuickRoute(status route.Status, routeID string, port int) bool {
+	return routeID != "" && status.RouteID == routeID && len(status.Hops) == 1 &&
+		status.Hops[0].Kind == route.HopProxy && status.Hops[0].Address == fmt.Sprintf("127.0.0.1:%d", port)
+}
+
+func (d *desktopApp) quickBindingMatches(req OpenBrowserRequest) bool {
+	browser, ok := d.browserByID(req.BrowserID)
+	if !ok || req.ExpectedRouteID == "" || browser.RouteID != req.ExpectedRouteID {
+		return false
+	}
+	port, ok := d.store.QuickBrowserPort(req.BrowserID)
+	return ok && port == req.ExpectedQuickPort
+}
+
+// A live host uses a local gate. Its route session may predate a saved port edit.
+func (d *desktopApp) checkQuickRuntime(req OpenBrowserRequest, proxyAddr string) error {
+	if req.ExpectedQuickPort == 0 {
+		return nil
+	}
+	rt := d.browserRuntimeByID(req.BrowserID)
+	if rt == nil || rt.Session() == nil || rt.ProxyAddr() != proxyAddr ||
+		!matchesQuickRoute(rt.Status(), req.ExpectedRouteID, req.ExpectedQuickPort) || !d.quickBindingMatches(req) {
+		return fmt.Errorf("本机代理配置已变更，请重新启动")
+	}
+	return nil
+}
+
+func (d *desktopApp) launchRuntimeLocked(browser route.Browser, req OpenBrowserRequest) (*browserruntime.Runtime, error) {
+	// Executable preparation released browserMu. Check the saved binding before
+	// acquiring a session, then verify the route manager's actual snapshot.
+	if req.ExpectedQuickPort != 0 && !d.quickBindingMatches(req) {
+		return nil, fmt.Errorf("本机代理配置已变更，请重新启动")
+	}
+	rt, err := d.ensureBrowserRuntimeLocked(browser)
+	if err != nil {
+		return nil, err
+	}
+	if err := d.checkQuickRuntime(req, rt.ProxyAddr()); err != nil {
+		d.stopBrowserRuntimeLocked(browser.ID)
+		return nil, err
+	}
+	return rt, nil
+}
+
+func (d *desktopApp) ensureBrowserHostLocked(req OpenBrowserRequest) (*browserclient.Host, error) {
+	browserID := req.BrowserID
 	hostKey := d.hostKeyForTunnel(browserID)
 	slot := d.browserSlotLocked(hostKey)
 	slot.browserID = browserID
@@ -321,6 +374,9 @@ func (d *desktopApp) ensureBrowserHostLocked(browserID string) (*browserclient.H
 		d.stopBrowserRuntimeLocked(browserID)
 	}
 	if slot.host != nil {
+		if err := d.checkQuickRuntime(req, slot.proxyAddr); err != nil {
+			return nil, err
+		}
 		return slot.host, nil
 	}
 
@@ -347,7 +403,10 @@ func (d *desktopApp) ensureBrowserHostLocked(browserID string) (*browserclient.H
 	}
 	proxyAddr := "127.0.0.1:1"
 	failClosed := true
-	if rt, err := d.ensureBrowserRuntimeLocked(browser); err != nil {
+	if rt, err := d.launchRuntimeLocked(browser, req); err != nil {
+		if req.ExpectedQuickPort != 0 {
+			return nil, fmt.Errorf("链路不可用：%w", err)
+		}
 		log.Printf("browser route unavailable (%s): %v", browserID, err)
 		d.emitBrowserError("链路不可用：" + err.Error())
 	} else {
@@ -379,6 +438,14 @@ func (d *desktopApp) ensureBrowserHostLocked(browserID string) (*browserclient.H
 	if err != nil {
 		d.stopBrowserRuntimeLocked(browserID)
 		return nil, fmt.Errorf("浏览器宿主启动失败：%w", err)
+	}
+	if err := d.checkQuickRuntime(req, proxyAddr); err != nil {
+		d.stopBrowserRuntimeLocked(browserID)
+		d.browserIOLocked(func() error {
+			host.Close()
+			return nil
+		})
+		return nil, err
 	}
 	slot.host = host
 	slot.dataDir = dataDir
@@ -718,7 +785,7 @@ func (d *desktopApp) autoRestartBrowserHost(hostKey string) {
 	}
 	requests := d.browserRestartRequestsLocked(slot.browserID)
 	log.Printf("browserhost auto-restarting (host %q attempt %d/3)", hostKey, slot.restartAttempts)
-	if err := d.openBrowserLocked(slot, requests); err != nil {
+	if err := d.openBrowserLocked(slot, OpenBrowserRequest{BrowserID: slot.browserID}, requests); err != nil {
 		d.emitBrowserError("浏览器宿主自动恢复失败：" + err.Error())
 		if slot.host == nil || !slot.host.Alive() {
 			d.scheduleBrowserRestartLocked(slot)

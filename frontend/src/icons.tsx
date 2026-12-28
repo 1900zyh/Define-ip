@@ -1,6 +1,10 @@
 import type { CSSProperties, SVGProps } from 'react'
 
 export type IconName =
+  | 'bolt'
+  | 'browser'
+  | 'transfer'
+  | 'info'
   | 'tunnel'
   | 'server'
   | 'terminal'
@@ -41,6 +45,10 @@ export type IconName =
   | 'shield'
 
 const paths: Record<IconName, JSX.Element> = {
+  bolt: <path d="M13.5 2 4 14h7l-.5 8L20 10h-7z" />,
+  browser: <><rect x="2" y="4" width="20" height="16" rx="3" /><path d="M2 9h20M6 6.5h.1M9 6.5h.1" /></>,
+  transfer: <path d="M3 7h17l-4-4M21 17H4l4 4" />,
+  info: <><circle cx="12" cy="12" r="9.5"/><path d="M12 11v5M12 7.5v.2"/></>,
   key: <><circle cx="8" cy="9" r="4.5"/><path d="m11.5 12.5 7.5 7.5 2-2-2-2 1.5-1.5-2-2-1.5 1.5-3.5-3.5"/></>,
   tunnel: (
     <>

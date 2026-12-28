@@ -27,6 +27,7 @@ func init() {
 		"forward:list-request", "forward:save", "forward:delete", "forward:start", "forward:stop",
 		"browser:list-request", "browser:save", "browser:delete", "browser:open",
 		"browser:whitelist-save",
+		"quick:ports", "quick:prepare", "quick:exit", "quick:whitelist",
 	}
 	for _, name := range events {
 		application.RegisterEvent[map[string]any](name)
@@ -69,6 +70,9 @@ func (d *desktopApp) registerRuntimeEvents(app *application.App) {
 	app.Event.On("browser:delete", d.onBrowserDelete)
 	app.Event.On("browser:open", d.onBrowserOpen)
 	app.Event.On("browser:whitelist-save", d.onBrowserWhitelistSave)
+	for _, name := range []string{"quick:ports", "quick:prepare", "quick:exit", "quick:whitelist"} {
+		app.Event.On(name, d.onQuickBrowser)
+	}
 }
 
 func eventMap(data any) (map[string]any, bool) {
@@ -1042,14 +1046,8 @@ func (d *desktopApp) saveBrowserConfig(browser route.Browser) error {
 	// though its runtime always enforced local-only access.
 	routeChanged := exists && browser.ID != route.LocalBrowserID && previous.RouteID != browser.RouteID
 	if routeChanged {
-		// A closed window may keep its controller warm for another minute.
-		// Release that controller before reusing the proxy identity.
-		slot := d.browserHosts[d.hostKeyForTunnel(browser.ID)]
-		if slot != nil && slot.idleTimer != nil {
-			d.releaseIdleBrowserLocked(slot)
-		}
-		if d.browserOpenLocked(browser.ID) {
-			return fmt.Errorf("请先关闭这个浏览器窗口，再切换链路")
+		if err := d.prepareBrowserRebindLocked(browser.ID); err != nil {
+			return err
 		}
 	}
 	if err := d.store.PutBrowser(browser); err != nil {
@@ -1060,6 +1058,19 @@ func (d *desktopApp) saveBrowserConfig(browser route.Browser) error {
 	}
 	if err := d.pruneBrowserSession(browser); err != nil {
 		return fmt.Errorf("设置已保存，清理标签恢复记录失败：%w", err)
+	}
+	return nil
+}
+
+func (d *desktopApp) prepareBrowserRebindLocked(id string) error {
+	// A closed window may keep its controller warm for another minute.
+	// Release that controller before reusing the proxy identity.
+	slot := d.browserHosts[d.hostKeyForTunnel(id)]
+	if slot != nil && slot.idleTimer != nil {
+		d.releaseIdleBrowserLocked(slot)
+	}
+	if d.browserOpenLocked(id) {
+		return fmt.Errorf("请先关闭这个浏览器窗口，再切换链路")
 	}
 	return nil
 }
@@ -1161,9 +1172,15 @@ func (d *desktopApp) onBrowserOpen(event *application.CustomEvent) {
 		browser, _ := d.findBrowser(id)
 		siteName = browser.Name
 	}
+	port := quickPort(m["expectedQuickPort"])
+	if _, quick := m["expectedQuickPort"]; quick && (port == 0 || stringValue(m["expectedRouteId"]) == "") {
+		d.emitRuntimeError("browser:open-error", requestID, "请先确认快捷浏览器的链路和端口")
+		return
+	}
 	if err := d.openBrowserHost(OpenBrowserRequest{
-		ExpectedRouteID: stringValue(m["expectedRouteId"]),
-		BrowserID:       id, TunnelID: id, SiteID: stringValue(m["siteId"]), SiteName: siteName, URL: stringValue(m["url"]),
+		ExpectedRouteID:   stringValue(m["expectedRouteId"]),
+		ExpectedQuickPort: port,
+		BrowserID:         id, TunnelID: id, SiteID: stringValue(m["siteId"]), SiteName: siteName, URL: stringValue(m["url"]),
 	}); err != nil {
 		d.emitRuntimeError("browser:open-error", requestID, err.Error())
 		return
