@@ -440,6 +440,7 @@ func (d *desktopApp) browserAllowedHosts(browserID string) []string {
 		return nil
 	}
 	hosts := append([]string(nil), d.store.BrowserWhitelist(browserID)...)
+	hosts = append(hosts, d.browserStartHosts(browserID)...)
 	for _, site := range d.store.Sites() {
 		if profile.SiteBrowserID(site) != browserID {
 			continue
@@ -506,6 +507,9 @@ func (d *desktopApp) homeDataForBrowser(browserID string, forwardOrigins []strin
 	var home browserprotocol.HomeData
 	if d.store == nil {
 		return home
+	}
+	if request, ok := d.browserStartRequest(browserID); ok && request.SiteID == "" {
+		home.Bookmarks = append(home.Bookmarks, browserprotocol.HomeLink{Name: request.SiteName, URL: browserRequestDestination(request)})
 	}
 	for _, site := range d.store.Sites() {
 		if profile.SiteBrowserID(site) != browserID {

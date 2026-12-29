@@ -167,6 +167,7 @@ func (d *desktopApp) openBrowserLocked(slot *browserHostSlot, launch OpenBrowser
 	browserID := slot.browserID
 	_, open := d.browserTunnelHost[browserID]
 	open = open && slot.host != nil && slot.host.Alive()
+	requests = d.browserOpeningRequests(browserID, open, requests)
 	if !open {
 		slot.starting = true
 		d.emitBrowserWindowsLocked()
@@ -540,7 +541,7 @@ func (d *desktopApp) openBrowserRequestLocked(slot *browserHostSlot, req OpenBro
 		return fmt.Errorf("站点已修改或移除，请重新选择")
 	}
 	if err := d.browserIOLocked(func() error {
-		return slot.host.OpenTunnelTab(slot.browserID, name, req.SiteName, req.URL, status, options)
+		return slot.host.OpenTunnelTab(slot.browserID, name, req.SiteName, browserRequestDestination(req), status, options)
 	}); err != nil {
 		return fmt.Errorf("打开站点失败：%w", err)
 	}

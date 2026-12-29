@@ -61,6 +61,7 @@ func appVersion(versionText string) string {
 
 // OpenBrowserRequest is emitted by the frontend when the user opens a site.
 type OpenBrowserRequest struct {
+	defaultStartPage  bool   // Internal launch intent, never accepted from the UI.
 	ExpectedRouteID   string `json:"expectedRouteId,omitempty"`
 	ExpectedQuickPort int    `json:"expectedQuickPort,omitempty"`
 	SiteID            string `json:"siteId"`
