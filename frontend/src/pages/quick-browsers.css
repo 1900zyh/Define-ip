@@ -25,7 +25,7 @@
 .qb-form, .qb-library {
   background: var(--bg-content);
   border: 1px solid var(--border);
-  border-radius: 13px;
+  border-radius: 24px;
   box-shadow: var(--window-shadow);
 }
 .qb-form {
@@ -75,10 +75,10 @@
 .qb-port .qb-input input { font: 700 20px var(--mono); color: var(--accent-text); padding-inline: 16px; }
 .qb-form .btn-primary {
   height: 48px; gap: 8px; border-radius: 9px; font-size: 17px; font-weight: 700; letter-spacing: .04em;
-  color: white; background: #1459e2; border-color: #1255db; box-shadow: 0 4px 9px #1954ce30;
+  color: var(--accent-on); background: var(--accent); border-color: var(--accent); box-shadow: none;
 }
-.qb-form .btn-primary:hover:not(:disabled) { background: #1047c0; }
-.qb-form .btn-primary:active:not(:disabled) { background: #103ba0; box-shadow: none; }
+.qb-form .btn-primary:hover:not(:disabled) { background: var(--accent-hover); }
+.qb-form .btn-primary:active:not(:disabled) { background: var(--accent-pressed); box-shadow: none; }
 .qb-notes { grid-column: 1 / -1; line-height: 20px; color: var(--text-muted); }
 .qb-notes svg, .qb-policy svg { flex: none; }
 .qb-notes:not([role=alert]) svg { color: var(--accent-text); }
@@ -166,3 +166,19 @@
 .qb-endpoint small { font-size: 13px; }
 .qb-source { margin-left: auto; color: var(--text-sub); display: inline-flex; gap: 10px; align-items: center; font-size: 14px; }
 .qb-source select { height: 36px; min-width: 175px; border-radius: 8px; font-size: 14px; }
+
+.qb-form :is(.qb-input, select), .qb-form .btn-primary { border-radius: 24px; }
+.qb-ports .btn, .qb-modes .btn, .qb-source select, .qb-table .btn, .qb-state, .quick-browsers .desktop-toolbar .qb-refresh { border-radius: 20px; }
+.qb-notes, .qb-policy { font-size: 14px; line-height: 22px; }
+.qb-switch[aria-checked='true'] > span { background: var(--accent); }
+.qb-actions { flex-wrap: wrap; }
+.qb-actions .btn { flex: none; }
+@media (max-width: 1180px) {
+  .qb-form.qb-nodes { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); }
+  .qb-nodes .qb-source { margin-left: auto; }
+  .qb-table th:nth-child(2) { width: 108px; }
+  .qb-table th:nth-child(3) { width: 16%; }
+  .qb-table th:nth-child(4) { width: 106px; }
+  .qb-table th:nth-child(5) { width: 134px; }
+  .qb-table th:last-child { width: 202px; }
+}

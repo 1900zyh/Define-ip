@@ -21,7 +21,7 @@ const setInput = (selector, value) => `(()=>{const e=document.querySelector(${JS
   app=await startApp();
   await evaluate(app.socket, clickText('.nav-item','设置'));
   await sleep(500);
-  const openClicked=await evaluate(app.socket, `(()=>{const section=[...document.querySelectorAll('section.card')].find(s=>s.textContent.includes('可移植主密码加密'));if(!section)return false;const b=[...section.querySelectorAll('button')].find(x=>x.textContent.trim()==='开启');if(!b)return false;b.click();return true;})()`);
+  const openClicked=await evaluate(app.socket, `(()=>{const section=[...document.querySelectorAll('.settings-card')].find(s=>s.textContent.includes('可移植主密码加密'));if(!section)return false;const b=[...section.querySelectorAll('button')].find(x=>x.textContent.trim()==='开启');if(!b)return false;b.click();return true;})()`);
   if(!openClicked) throw new Error('portable enable button not found');
   await sleep(400);
   await evaluate(app.socket, setInput('.portable-modal input[type=password]', password));

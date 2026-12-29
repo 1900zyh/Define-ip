@@ -17,6 +17,7 @@ const runtime = `
   export const Stream = () => window.walletTestStream()
   export const Clipboard = { SetText: async value => window.walletTestCopy(value) }
   export const Window = { IsMinimised: async () => false }
+  export const Events = { On: () => () => {}, Emit: async (...args) => window.fixtureEmit?.(...args) }
   export function JSONStream(name) { throw new Error('Unexpected desktop stream: ' + name) }
 `
 
@@ -59,7 +60,7 @@ function fixturePlugin(name, finish) {
   }
 }
 
-export async function checkEdgeFixture(name) {
+export async function checkEdgeFixture(name, { width = 1120, height = 850 } = {}) {
   await mkdir(cache, { recursive: true })
   const work = await mkdtemp(path.join(cache, 'run-'))
   const profile = path.join(work, 'profile')
@@ -80,7 +81,7 @@ export async function checkEdgeFixture(name) {
     // The Windows compatibility launcher can otherwise exit before the first page.
     browser = spawn(edge, [
       '--headless=new', '--edge-skip-compat-layer-relaunch', '--disable-gpu', '--disable-background-networking',
-      '--no-first-run', '--disable-extensions', '--disable-component-update', '--disable-sync', '--window-size=1120,850',
+      '--no-first-run', '--disable-extensions', '--disable-component-update', '--disable-sync', `--window-size=${width},${height}`,
       '--user-data-dir=' + profile, url,
     ], {
       windowsHide: true, stdio: 'ignore', cwd: work,

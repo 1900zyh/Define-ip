@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useId, useState, type ReactNode } from 'react'
 import { Events } from '@wailsio/runtime'
 import type { ProfileBackup } from '../types'
 import type { ComponentRuntimeState } from '../hooks/useComponentRuntime'
@@ -8,6 +8,22 @@ import { useModalFocusTrap } from '../components/useModalFocusTrap'
 import { DesktopWorkspace } from '../components/DesktopWorkspace'
 
 import type { ThemePreference } from '../lib/theme'
+import { Icon, type IconName } from '../icons'
+import './settings.css'
+
+function SettingsGroup({ title, children, action }: { title: string; children: ReactNode; action?: ReactNode }) {
+  const id = useId()
+  return (
+    <section className="settings-group" aria-labelledby={id}>
+      <div className="settings-group-heading"><h2 id={id}>{title}</h2>{action}</div>
+      <div className="card settings-card">{children}</div>
+    </section>
+  )
+}
+
+function SettingRow({ icon, children }: { icon: IconName; children: ReactNode }) {
+  return <div className="setting-row"><Icon name={icon} size={22} className="setting-icon" />{children}</div>
+}
 
 interface BrowserRuntimeSummary {
   total: number
@@ -192,66 +208,68 @@ export function SettingsPage({
       toolbar={savingSettings ? <span className="inline-status"><i className="dot dot-blue" />保存中…</span> : undefined}
     >
       <div className="settings-list desktop-settings">
-        <section className="card settings-card">
-          <h3 className="card-title">外观</h3>
-          <div className="setting-row">
+        <SettingsGroup title="外观">
+          <SettingRow icon="settings">
             <div>
               <div className="setting-name">主题</div>
               <div className="setting-desc">选择外观，也可以跟随 Windows 主题。</div>
             </div>
             <div className="segmented">
               {(['system', 'light', 'dark'] as const).map((item) => (
-                <button key={item} className={theme === item ? 'active' : ''} onClick={() => onThemeChange(item)}>
+                <button key={item} aria-pressed={theme === item} className={theme === item ? 'active' : ''} onClick={() => onThemeChange(item)}>
                   {item === 'system' ? '跟随系统' : item === 'light' ? '浅色' : '深色'}
                 </button>
               ))}
             </div>
-          </div>
-        </section>
+          </SettingRow>
+        </SettingsGroup>
 
-        <section className="card settings-card">
-          <h3 className="card-title">启动与关闭</h3>
-          <div className="setting-row">
+        <SettingsGroup title="启动与关闭">
+          <SettingRow icon="close">
             <div>
               <div className="setting-name">关闭主窗口时</div>
               <div className="setting-desc">最小化到托盘后链路与浏览器继续运行；选择退出应用会先断开全部连接</div>
             </div>
             <div className="segmented">
               <button
+                aria-pressed={settings.closeToTray}
                 className={settings.closeToTray ? 'active' : ''}
                 onClick={() => onSettingsChange({ ...settings, closeToTray: true })}
               >
                 最小化到托盘
               </button>
               <button
+                aria-pressed={!settings.closeToTray}
                 className={!settings.closeToTray ? 'active' : ''}
                 onClick={() => onSettingsChange({ ...settings, closeToTray: false })}
               >
                 退出应用
               </button>
             </div>
-          </div>
-          <div className="setting-row">
+          </SettingRow>
+          <SettingRow icon="bolt">
             <div>
               <div className="setting-name">启动后自动连接</div>
               <div className="setting-desc">启动时连接服务器，并启动设为自动启动的转发</div>
             </div>
             <div className="segmented">
               <button
+                aria-pressed={settings.autoConnectOnLaunch}
                 className={settings.autoConnectOnLaunch ? 'active' : ''}
                 onClick={() => onSettingsChange({ ...settings, autoConnectOnLaunch: true })}
               >
                 开启
               </button>
               <button
+                aria-pressed={!settings.autoConnectOnLaunch}
                 className={!settings.autoConnectOnLaunch ? 'active' : ''}
                 onClick={() => onSettingsChange({ ...settings, autoConnectOnLaunch: false })}
               >
                 关闭
               </button>
             </div>
-          </div>
-          <div className="setting-row">
+          </SettingRow>
+          <SettingRow icon="home">
             <div>
               <div className="setting-name">开机自启</div>
               <div className="setting-desc">
@@ -260,24 +278,25 @@ export function SettingsPage({
             </div>
             <div className="segmented">
               <button
+                aria-pressed={settings.launchAtLogin}
                 className={settings.launchAtLogin ? 'active' : ''}
                 onClick={() => onSettingsChange({ ...settings, launchAtLogin: true })}
               >
                 开启
               </button>
               <button
+                aria-pressed={!settings.launchAtLogin}
                 className={!settings.launchAtLogin ? 'active' : ''}
                 onClick={() => onSettingsChange({ ...settings, launchAtLogin: false })}
               >
                 关闭
               </button>
             </div>
-          </div>
-        </section>
+          </SettingRow>
+        </SettingsGroup>
 
-        <section className="card settings-card">
-          <h3 className="card-title">连接</h3>
-          <div className="setting-row">
+        <SettingsGroup title="连接">
+          <SettingRow icon="transfer">
             <div>
               <div className="setting-name">SSH Keepalive</div>
               <div className="setting-desc">空闲连接保活间隔；关闭后不发送 keepalive。修改在下次连接时生效。</div>
@@ -286,6 +305,7 @@ export function SettingsPage({
               {[0, 30, 60, 120].map((seconds) => (
                 <button
                   key={seconds}
+                  aria-pressed={settings.keepAliveSeconds === seconds}
                   className={settings.keepAliveSeconds === seconds ? 'active' : ''}
                   onClick={() => onSettingsChange({ ...settings, keepAliveSeconds: seconds })}
                 >
@@ -293,12 +313,11 @@ export function SettingsPage({
                 </button>
               ))}
             </div>
-          </div>
-        </section>
+          </SettingRow>
+        </SettingsGroup>
 
-        <section className="card settings-card">
-          <h3 className="card-title">加密与凭据</h3>
-          <div className="setting-row">
+        <SettingsGroup title="加密与凭据">
+          <SettingRow icon="lock">
             <div>
               <div className="setting-name">可移植主密码加密</div>
               <div className="setting-desc">
@@ -334,18 +353,17 @@ export function SettingsPage({
                 </button>
               )}
             </div>
-          </div>
+          </SettingRow>
           {portableEnabled && (
             <p className="card-note">
               迁移前的 DPAPI 备份保留在 data/profiles.dpapi.pre-portable.bak；请勿删除，除非确认新密码和恢复密钥可用。
             </p>
           )}
 
-        </section>
+        </SettingsGroup>
 
-        <section className="card settings-card">
-          <h3 className="card-title">浏览器与隐私</h3>
-          <div className="setting-row">
+        <SettingsGroup title="浏览器与隐私">
+          <SettingRow icon="key">
             <div>
               <div className="setting-name">站点默认登录态</div>
               <div className="setting-desc">
@@ -354,40 +372,42 @@ export function SettingsPage({
             </div>
             <div className="segmented">
               <button
+                aria-pressed={settings.defaultKeepLogin}
                 className={settings.defaultKeepLogin ? 'active' : ''}
                 onClick={() => onSettingsChange({ ...settings, defaultKeepLogin: true })}
               >
                 保留登录
               </button>
               <button
+                aria-pressed={!settings.defaultKeepLogin}
                 className={!settings.defaultKeepLogin ? 'active' : ''}
                 onClick={() => onSettingsChange({ ...settings, defaultKeepLogin: false })}
               >
                 关闭即清理
               </button>
             </div>
-          </div>
-          <div className="setting-row">
+          </SettingRow>
+          <SettingRow icon="shield">
             <div>
               <div className="setting-name">追踪器拦截</div>
               <div className="setting-desc">Mullvad Browser 使用 uBlock Origin 和 NoScript。各浏览器还可独立设置域名白名单。</div>
             </div>
-          </div>
-          <div className="setting-row">
+          </SettingRow>
+          <SettingRow icon="globe">
             <div>
               <div className="setting-name">WebRTC / HTTP/3</div>
               <div className="setting-desc">WebRTC 默认关闭，可按站点授权。浏览器关闭了 HTTP/3。</div>
             </div>
-          </div>
-          <div className="setting-row">
+          </SettingRow>
+          <SettingRow icon="eye">
             <div>
               <div className="setting-name">反指纹</div>
               <div className="setting-desc">
                 Gecko 将网页尺寸调整到固定档位，窗口边缘可能留白。网站默认使用 UTC。自选时区会改变指纹保护配置。
               </div>
             </div>
-          </div>
-          <div className="setting-row">
+          </SettingRow>
+          <SettingRow icon="browser">
             <div>
               <div className="setting-name">浏览器运行时</div>
               <div className="setting-desc">
@@ -401,12 +421,11 @@ export function SettingsPage({
                 刷新
               </button>
             </div>
-          </div>
-        </section>
+          </SettingRow>
+        </SettingsGroup>
 
-        <section className="card settings-card">
-          <h3 className="card-title">数据与关于</h3>
-          <div className="setting-row">
+        <SettingsGroup title="数据与关于">
+          <SettingRow icon="site">
             <div>
               <div className="setting-name">数据目录</div>
               <div className="setting-desc mono"><span className="selectable-text">{dataDir}</span>（绿色版，随 exe 同级）</div>
@@ -414,8 +433,8 @@ export function SettingsPage({
             <button className="btn btn-small btn-secondary" onClick={onOpenDataDir}>
               打开
             </button>
-          </div>
-          <div className="setting-row">
+          </SettingRow>
+          <SettingRow icon="browser">
             <div>
               <div className="setting-name">Mullvad Browser</div>
               <div className="setting-desc">
@@ -423,15 +442,15 @@ export function SettingsPage({
               </div>
             </div>
             <button className="btn btn-small btn-secondary" onClick={onPrepareBrowserRuntime}>检查更新</button>
-          </div>
-          <div className="setting-row">
+          </SettingRow>
+          <SettingRow icon="shield">
             <div>
               <div className="setting-name">Tor 网络</div>
               <div className="setting-desc">{torRuntime.phase === 'ready' ? `组件已就绪 · ${torRuntime.version}` : torRuntime.phase === 'checking' ? '正在检测…' : '未安装'}</div>
             </div>
             {torRuntime.phase !== 'ready' && <button className="btn btn-small btn-secondary" onClick={onPrepareTorRuntime}>准备组件</button>}
-          </div>
-          <div className="setting-row">
+          </SettingRow>
+          <SettingRow icon="info">
             <div>
               <div className="setting-name">WebView2 Runtime</div>
               <div className="setting-desc">
@@ -444,22 +463,16 @@ export function SettingsPage({
               <i className={`dot ${runtimeInstalled ? 'dot-green' : 'dot-gray'}`} />
               {runtimeInstalled ? '可用' : '缺失'}
             </span>
-          </div>
-          <div className="setting-row">
+          </SettingRow>
+          <SettingRow icon="info">
             <div>
               <div className="setting-name">版本</div>
               <div className="setting-desc selectable-text">{appVersion ? `山水·子房 v${appVersion}` : '山水·子房'} · WebView2 {runtimeVersion || '检测中'}</div>
             </div>
-          </div>
-        </section>
+          </SettingRow>
+        </SettingsGroup>
 
-        <section className="card settings-card">
-          <div className="card-title-row">
-            <h3 className="card-title">配置备份</h3>
-            <button className="btn btn-small btn-secondary" onClick={onRefreshBackups}>
-              刷新
-            </button>
-          </div>
+        <SettingsGroup title="配置备份" action={<button className="btn btn-small btn-secondary" onClick={onRefreshBackups}>刷新</button>}>
           <p className="card-note">
             选择备份后，将在下次启动时恢复。当前配置会另存为一份加密备份。
           </p>
@@ -496,7 +509,7 @@ export function SettingsPage({
               </tbody>
             </table>
           )}
-        </section>
+        </SettingsGroup>
 
 
       </div>
