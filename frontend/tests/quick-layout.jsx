@@ -43,11 +43,34 @@ export async function run() {
   assert(!document.querySelector('#network-links').offsetHeight && toggle.getAttribute('aria-expanded') === 'false', 'Network section not collapsed')
   click(toggle)
   assert(document.querySelector('#network-links').offsetHeight, 'Network section did not expand')
+  function checkFocus(control) {
+    const frame = control.closest('.qb-search, .qb-input') ?? control
+    control.blur()
+    const before = frame.getBoundingClientRect()
+    const idleColor = getComputedStyle(frame).borderTopColor
+    control.focus()
+    const style = getComputedStyle(frame)
+    assert(document.activeElement === control, 'Control did not receive focus')
+    if (control !== frame) {
+      const input = getComputedStyle(control)
+      assert(input.outlineStyle === 'none' && input.borderLeftWidth === '0px' && input.boxShadow === 'none',
+        'Double focus border on ' + control.getAttribute('aria-label'))
+    }
+    assert(style.borderTopWidth === '1px' && style.borderTopColor !== idleColor && style.boxShadow !== 'none' && style.outlineStyle === 'none',
+      'Missing single focus border and halo on ' + control.getAttribute('aria-label'))
+    assert(before.width === frame.getBoundingClientRect().width && before.height === frame.getBoundingClientRect().height, 'Focus moved field edges')
+    control.blur()
+    assert(style.borderTopColor === idleColor && style.boxShadow === 'none', 'Focus style remained after blur')
+  }
   for (const theme of ['light', 'dark']) {
     document.documentElement.dataset.theme = theme
     await frame()
     const list = document.querySelector('.quick-browsers .desktop-list-pane')
     assert(document.querySelector('.qb-table tbody tr:last-child').getBoundingClientRect().bottom <= list.getBoundingClientRect().bottom, 'Four rows should be visible immediately')
+    const searchFrame = document.querySelector('.qb-search')
+    checkFocus(searchFrame.querySelector('input'))
+    assert(searchFrame.getBoundingClientRect().right + 3 <= searchFrame.closest('.quick-browsers').getBoundingClientRect().right + 0.5,
+      'Search focus halo clipped at right edge')
     create.focus()
     click(create)
     await frame()
@@ -55,6 +78,20 @@ export async function run() {
     await Promise.all(sheet.getAnimations().map(animation => animation.finished))
     assert(Math.abs(sheet.getBoundingClientRect().right - innerWidth) < 1, 'Drawer must align to the right edge')
     assert(sheet.contains(document.activeElement), 'Focus lost after opening drawer')
+    for (const control of sheet.querySelectorAll('select, .qb-input input')) checkFocus(control)
+    click(sheet.querySelector('.qb-modes button:last-child'))
+    const port = sheet.querySelector('.qb-port input')
+    checkFocus(port)
+    port.focus()
+    const portFrame = getComputedStyle(port.closest('.qb-input'))
+    const validColor = portFrame.borderTopColor
+    flushSync(() => {
+      Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value').set.call(port, '65536')
+      port.dispatchEvent(new Event('input', { bubbles: true }))
+    })
+    assert(portFrame.borderTopColor !== validColor && portFrame.borderTopColor === getComputedStyle(sheet.querySelector('[role=alert]')).color,
+      'Port error must stay visible while typing')
+    click(sheet.querySelector('.qb-modes button:first-child'))
     const first = sheet.querySelector('button')
     const lastButton = sheet.querySelector('button[type=submit]')
     assert(lastButton.getBoundingClientRect().bottom <= innerHeight, 'Submit button clipped')
@@ -130,5 +167,5 @@ export async function run() {
   await frame()
   assert(position > 0 && pane.scrollTop === position, 'Drawer lost scroll position')
   root.unmount()
-  return [`${innerWidth}×${innerHeight} 浅深主题与国家节点布局`, '长节点、浏览器名称、状态与操作按钮完整显示', '状态计数与组合筛选、快捷搜索、侧栏折叠、面板焦点及滚动位置恢复']
+  return [`${innerWidth}×${innerHeight} 浅深主题与国家节点布局`, '搜索、名称、端口和下拉框单层焦点及端口错误提示', '长节点、浏览器名称、状态与操作按钮完整显示', '状态计数与组合筛选、快捷搜索、侧栏折叠、面板焦点及滚动位置恢复']
 }
