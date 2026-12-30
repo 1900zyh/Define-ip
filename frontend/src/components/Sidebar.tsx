@@ -1,4 +1,5 @@
-import { AppWindow, ArrowRightLeft, Cable, FileText, Globe2, Layers3, Mountain, Server, Settings2, ShieldCheck, Wallet, Zap, type LucideIcon } from 'lucide-react'
+import { AppWindow, ArrowRightLeft, Cable, FileText, Globe2, ChevronDown, Server, Settings2, ShieldCheck, Wallet, Zap, type LucideIcon } from 'lucide-react'
+import { useState } from 'react'
 import type { PageKey } from '../types'
 
 const groups: { label: string; items: { key: PageKey; label: string; icon: LucideIcon }[] }[] = [
@@ -35,31 +36,36 @@ interface SidebarProps {
 }
 
 export function Sidebar({ page, onNavigate }: SidebarProps) {
+  const [expanded, setExpanded] = useState(true)
+  const [workspace, network, utilities] = groups
+  const containsPage = network.items.some(item => item.key === page)
+  function renderItems(group: typeof workspace) {
+    return group.items.map(item => (
+      <button key={item.key} type="button" className={page === item.key ? 'nav-item active' : 'nav-item'}
+        aria-current={page === item.key ? 'page' : undefined} onClick={() => onNavigate(item.key)}>
+        <item.icon size={20} strokeWidth={1.8} className="nav-icon" aria-hidden="true" />
+        <span className="nav-label">{item.label}</span>
+      </button>
+    ))
+  }
   return (
     <aside className="sidebar">
-      <div className="sidebar-brand"><span className="sidebar-logo"><Mountain size={23} strokeWidth={1.8} aria-hidden="true" /></span><div><strong>Defend IP</strong><span>独立浏览器工作区</span></div></div>
       <nav className="nav" aria-label="主导航">
-        <div className="nav-main">{groups.slice(0, 2).map((group) => (
-          <div className="nav-group" role="group" aria-label={group.label} key={group.label}>
-            <div className="nav-group-label" aria-hidden="true">{group.label}</div>
-            {group.items.map((item) => (
-              <button
-                key={item.key}
-                className={`nav-item${page === item.key ? ' active' : ''}`}
-                aria-current={page === item.key ? 'page' : undefined}
-                onClick={() => onNavigate(item.key)}
-              >
-                <item.icon size={20} strokeWidth={1.8} className="nav-icon" aria-hidden="true" />
-                <span className="nav-label">{item.label}</span>
-              </button>
-            ))}
+        <div className="nav-main">
+          <div className="nav-group" role="group" aria-label={workspace.label}>
+            <div className="nav-group-label" aria-hidden="true">{workspace.label}</div>
+            {renderItems(workspace)}
           </div>
-        ))}</div>
-        <div className="nav-group nav-utilities" role="group" aria-label="应用">
-          {groups[2].items.map(item => <button key={item.key} className={"nav-item" + (page === item.key ? " active" : "")} aria-current={page === item.key ? 'page' : undefined} onClick={() => onNavigate(item.key)}><item.icon size={20} strokeWidth={1.8} className="nav-icon" aria-hidden="true" /><span className="nav-label">{item.label}</span></button>)}
+          <div className="nav-group" role="group" aria-label={network.label}>
+            <button type="button" className="nav-group-label nav-toggle" aria-expanded={expanded}
+              aria-controls="network-links" onClick={() => setExpanded(value => !value)}>
+              {network.label}{!expanded && containsPage && ' · 当前'}<ChevronDown size={16} aria-hidden="true" />
+            </button>
+            <div id="network-links" hidden={!expanded}>{renderItems(network)}</div>
+          </div>
         </div>
+        <div className="nav-group nav-utilities" role="group" aria-label={utilities.label}>{renderItems(utilities)}</div>
       </nav>
-      <div className="sidebar-footer"><Layers3 size={17} aria-hidden="true" /><span>独立资料 · 独立连接</span></div>
     </aside>
   )
 }

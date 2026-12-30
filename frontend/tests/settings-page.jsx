@@ -80,6 +80,8 @@ export async function run() {
     const scroll = document.querySelector('.desktop-settings-workspace .desktop-workspace-body')
     scroll.scrollTop = scroll.scrollHeight
     await frame()
+    const bar = document.querySelector('.settings-categories').getBoundingClientRect()
+    assert(bar.top >= scroll.getBoundingClientRect().top - 1, 'Settings tabs scrolled away')
     const restore = find('恢复', group('配置备份')).getBoundingClientRect()
     assert(restore.bottom <= scroll.getBoundingClientRect().bottom + 1 && restore.top >= scroll.getBoundingClientRect().top, 'Last group cannot be reached by scrolling')
     const nav = document.querySelector('.sidebar')
@@ -100,7 +102,7 @@ export async function run() {
   assert(calls.at(-1).autoConnectOnLaunch === true && calls.at(-1).closeToTray === false, 'Auto-connect clobbered another setting')
   click(find('开启', row('开机自启')))
   assert(calls.at(-1).launchAtLogin === true, 'Startup callback lost')
-  click(find('120秒', row('SSH Keepalive')))
+  click(find('120秒', row('SSH 连接保活')))
   assert(calls.at(-1).keepAliveSeconds === 120, 'Keepalive callback lost')
   click(find('关闭即清理', row('站点默认登录态')))
   assert(calls.at(-1).defaultKeepLogin === false, 'Login policy callback lost')

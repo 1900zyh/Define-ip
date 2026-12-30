@@ -253,7 +253,7 @@ export function SettingsPage({
           <SettingRow icon="close">
             <div>
               <div className="setting-name">关闭主窗口时</div>
-              <div className="setting-desc">最小化到托盘后链路与浏览器继续运行；选择退出应用会先断开全部连接</div>
+              <div className="setting-desc">最小化到托盘会保持连接。退出应用会断开全部连接。</div>
             </div>
             <div className="segmented">
               <button
@@ -298,7 +298,7 @@ export function SettingsPage({
             <div>
               <div className="setting-name">开机自启</div>
               <div className="setting-desc">
-                登录 Windows 后自动启动 Defend IP；仅在用户主动开启时写入 HKCU Run 注册表
+                登录 Windows 后自动启动 Defend IP。仅在开启时写入当前用户的启动项。
               </div>
             </div>
             <div className="segmented">
@@ -323,8 +323,8 @@ export function SettingsPage({
         <SettingsGroup hidden={category !== 'general'} title="连接">
           <SettingRow icon="transfer">
             <div>
-              <div className="setting-name">SSH Keepalive</div>
-              <div className="setting-desc">空闲连接保活间隔；关闭后不发送 keepalive。修改在下次连接时生效。</div>
+              <div className="setting-name">SSH 连接保活</div>
+              <div className="setting-desc">设置空闲时发送保活消息的间隔。关闭后停止发送，下次连接时生效。</div>
             </div>
             <div className="segmented">
               {[0, 30, 60, 120].map((seconds) => (
@@ -346,7 +346,7 @@ export function SettingsPage({
             <div>
               <div className="setting-name">可移植主密码加密</div>
               <div className="setting-desc">
-                默认使用 Windows DPAPI 本机加密。开启后 profiles、known_hosts 和代理凭据改为 Argon2id + AES-256-GCM；
+                默认使用 Windows DPAPI 本机加密。开启后，配置、已知主机和代理凭据改用 Argon2id + AES-256-GCM；
                 换机器/换 Windows 用户也能用主密码打开，但每次启动需要先解锁，解锁前不会自动运行转发。
                 站点登录密码保存在各浏览器独立的 Mullvad 资料目录中。
               </div>
@@ -477,7 +477,7 @@ export function SettingsPage({
           </SettingRow>
           <SettingRow icon="info">
             <div>
-              <div className="setting-name">WebView2 Runtime</div>
+              <div className="setting-name">WebView2 运行环境</div>
               <div className="setting-desc">
                 {runtimeInstalled
                   ? `已检测到 ${runtimeVersion || '已安装版本'}`

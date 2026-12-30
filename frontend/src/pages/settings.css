@@ -1,17 +1,17 @@
 /* Categorized settings share the desktop typography and surface tokens. */
 .desktop-workspace.desktop-settings-workspace { background: transparent; border: 0; border-radius: 0; }
-.desktop-settings-workspace .desktop-toolbar { background: transparent; border: 0; padding: 0 0 20px; min-height: 70px; }
+.desktop-settings-workspace .desktop-toolbar { background: transparent; border: 0; padding: 0 0 10px; min-height: 52px; }
 .desktop-settings-workspace .workspace-title { font-size: 28px; line-height: 38px; margin: 0; }
 .desktop-settings-workspace .desktop-toolbar .inline-status { margin-left: auto; }
-.desktop-settings-workspace .desktop-workspace-body.is-single { overflow-y: auto; overflow-x: hidden; scroll-padding-block: 16px; }
+.desktop-settings-workspace .desktop-workspace-body.is-single { overflow-y: auto; overflow-x: hidden; scroll-padding-block: 68px 16px; }
 .desktop-settings-workspace .desktop-list-pane { overflow: visible; background: transparent; }
-.desktop-settings-workspace .desktop-settings { max-width: 1120px; padding: 0 1px 32px; gap: 22px; }
+.desktop-settings-workspace .desktop-settings { max-width: 1120px; padding: 0 1px 32px; gap: 18px; }
 .settings-group { min-width: 0; }
 .settings-group[hidden] { display: none; }
 .settings-group-heading { display: flex; align-items: center; justify-content: space-between; gap: 16px; padding: 0 1px 10px; }
 .settings-group-heading h2 { margin: 0; font-size: 16px; line-height: 24px; font-weight: 600; color: var(--text-sub); }
 .desktop-settings-workspace .desktop-settings .settings-card { margin: 0; padding: 0 20px; border: 1px solid var(--border); border-radius: 10px; background: var(--bg-content); box-shadow: none; overflow: hidden; }
-.desktop-settings-workspace .desktop-settings .setting-row { display: flex; align-items: center; justify-content: flex-start; gap: 16px; min-height: 84px; padding: 18px 0; border-color: var(--border-subtle); }
+.desktop-settings-workspace .desktop-settings .setting-row { display: flex; align-items: center; justify-content: flex-start; gap: 16px; min-height: 74px; padding: 14px 0; border-color: var(--border-subtle); }
 .desktop-settings-workspace .desktop-settings .setting-row > .setting-icon { flex: 0 0 22px; color: var(--text-sub); }
 .desktop-settings-workspace .desktop-settings .setting-row > div:first-of-type { flex: 1 1 auto; min-width: 0; }
 .desktop-settings-workspace .desktop-settings .setting-row > :is(.segmented, .setting-actions, .btn, .inline-status) { flex: 0 0 auto; margin-left: auto; }
@@ -34,7 +34,7 @@
 .portable-modal :is(p, .card-note, .field > span, .recovery-confirm) { font-size: 14px; line-height: 22px; }
 
 @media (max-width: 1180px) {
-  .desktop-settings-workspace .desktop-settings { padding-inline: 6px; gap: 22px; }
+  .desktop-settings-workspace .desktop-settings { padding-inline: 6px; gap: 18px; }
   .desktop-settings-workspace .desktop-toolbar { padding-left: 8px; }
 }
 @media (max-width: 1000px) {
@@ -43,10 +43,11 @@
   .desktop-settings-workspace .desktop-settings .setting-row > :is(.segmented, .setting-actions, .btn, .inline-status) { margin-left: 36px; }
 }
 
-.settings-categories { display: flex; align-items: center; flex-wrap: wrap; gap: 5px; padding: 0 0 18px; margin-bottom: 4px; }
-.settings-categories button { display: inline-flex; align-items: center; gap: 8px; height: 38px; padding: 0 14px; border: 1px solid transparent; border-radius: 6px; color: var(--text-muted); background: transparent; font: 500 14px var(--font); white-space: nowrap; }
-.settings-categories button[aria-selected='true'] { color: var(--accent-text); background: var(--bg-content); border-color: var(--border); box-shadow: var(--window-shadow); }
-.settings-categories button:hover { color: var(--text); background: var(--bg-hover); }
-.settings-categories button[aria-selected='true'] svg { color: var(--accent-text); }
+.desktop-settings-workspace .workspace-heading { flex: 1; margin: 0; }
+.desktop-settings-workspace .workspace-heading p { display: none; }
 .desktop-settings-workspace .desktop-workspace-body.is-single { position: relative; }
-.desktop-settings-workspace .workspace-heading { margin-bottom: 0; }
+.settings-categories { position: sticky; top: 0; z-index: 2; display: flex; gap: 18px; padding: 0 2px; margin-bottom: 18px; border-bottom: 1px solid var(--border); background: var(--bg-window); }
+.settings-categories button { display: inline-flex; align-items: center; gap: 8px; height: 46px; padding-inline: 8px; border: 0; border-bottom: 3px solid transparent; color: var(--text-sub); background: transparent; font: 500 16px var(--font); white-space: nowrap; }
+.settings-categories button:hover { color: var(--text); background: var(--bg-hover); }
+.settings-categories button[aria-selected='true'] { color: var(--accent-text); border-color: currentColor; font-weight: 600; }
+.settings-categories button:focus-visible { outline-offset: -2px; }
