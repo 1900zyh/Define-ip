@@ -6,12 +6,12 @@ version: '3'
 # This information is used to generate the build assets.
 info:
   companyName: "山水" # The name of the company
-  productName: "山水·子房" # The name of the application
+  productName: "Defend IP" # The name of the application
   productIdentifier: "com.shanshui.app" # The unique product identifier
-  description: "山水·子房" # The application description
+  description: "Defend IP" # The application description
   copyright: "(c) 2026, 山水" # Copyright text
   comments: "链路管理、独立浏览器与本地钱包" # Comments
-  version: "1.0.36" # The application version
+  version: "1.0.37" # The application version
   # cfBundleIconName: "appicon" # The macOS icon name in Assets.car icon bundles (optional)
   #                               # Should match the name of your .icon file without the extension
   #                               # If not set and Assets.car exists, defaults to "appicon"

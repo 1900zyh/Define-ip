@@ -33,8 +33,7 @@ export function TitleBar({ children, actions }: { children?: ReactNode; actions?
       <div className="titlebar-brand">
         {children ?? <>
           <BrandMark size={27} />
-          <span className="titlebar-name">山水·子房</span>
-          <span className="titlebar-sub">简化版</span>
+          <span className="titlebar-name">Defend IP</span>
         </>}
       </div>
       {actions}

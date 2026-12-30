@@ -885,7 +885,7 @@ func (h *Host) openPage(opts PageOptions, visible bool, parent *nativeWindow) (*
 		// Normal Gecko tabs need a WebView2 controller only for an internal prompt.
 		page.window = parent
 	} else {
-		window, err := createWindow("山水·子房 · "+opts.SiteName, visible)
+		window, err := createWindow("Defend IP · "+opts.SiteName, visible)
 		if err != nil {
 			return nil, err
 		}

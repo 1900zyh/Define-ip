@@ -1,4 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
+import { AppWindow, ArrowRight, ArrowRightLeft, CircleDot, Globe2, Search, Settings2, X } from 'lucide-react'
+import { RowActions } from '../components/RowActions'
 import { BrowserIcon, browserRows } from '../components/BrowserTable'
 import { DesktopWorkspace } from '../components/DesktopWorkspace'
 import { useNotice } from '../components/Toast'
@@ -130,6 +132,7 @@ function ConnectionState({ browser, active, opening }: { browser: BrowserView; a
 export function QuickBrowsersPage({ browsers, proxies, routes, windows, pending, loading,
   discoverPorts, discoverNodes, onStart, onExit, onWhitelist, onManage }: QuickBrowsersPageProps) {
   const [nodeMode, setNodeMode] = useState(true)
+  const [search, setSearch] = useState('')
   const [nodes, setNodes] = useState<QuickNode[]>([])
   const [nodeError, setNodeError] = useState('')
   const [selected, setSelected] = useState<string>()
@@ -193,6 +196,12 @@ export function QuickBrowsersPage({ browsers, proxies, routes, windows, pending,
         return { ...row, route: route?.name || row.browser.routeName || '链路缺失', proxy: localProxy(route, proxyByID) }
       })
   }, [browsers, routes, proxies])
+  const query = search.trim().toLocaleLowerCase()
+  const displayRows = useMemo(() => rows.filter(({ browser, label, proxy, route }) => {
+    const saved = browser.nodeId ? byID.get(browser.nodeId) : undefined
+    return !query || [label, browser.name, route, proxy?.port, saved?.name, saved && countryName(saved.country)].some(value => String(value ?? '').toLocaleLowerCase().includes(query))
+  }), [rows, query, byID])
+  const openCount = rows.filter(({ browser }) => windows[browser.id] === 'open').length
   const matches = rows.filter(row => row.browser.name.trim().toLowerCase() === name.toLowerCase())
   const match = matches[0]
   const busy = (browser: BrowserView) => pending.has(browser.id) || windows[browser.id] === 'starting' ||
@@ -248,8 +257,14 @@ export function QuickBrowsersPage({ browsers, proxies, routes, windows, pending,
         {scanning ? spinner : <Icon name="refresh" size={17} />}{nodeMode ? '刷新节点' : '刷新端口'}
       </button>
     </>}>
+    <div className="qb-overview" aria-label="浏览器概览">
+      <div><span className="qb-overview-icon"><AppWindow size={21} aria-hidden="true" /></span><div><span>我的浏览器</span><strong>{rows.length}<small>个实例</small></strong></div></div>
+      <div><span className="qb-overview-icon"><CircleDot size={21} aria-hidden="true" /></span><div><span>运行中的窗口</span><strong>{openCount}<small>个窗口</small></strong></div></div>
+      <div><span className="qb-overview-icon"><Globe2 size={21} aria-hidden="true" /></span><div><span>当前配置地区</span><strong>{scanning ? '—' : countries.size}<small>{scanning ? '读取中' : '个地区'}</small></strong></div></div>
+    </div>
     <form ref={form} className={'qb-form' + (nodeMode ? ' qb-nodes' : '')}
       onSubmit={event => { event.preventDefault(); if (canStart && target) void launch(target, match?.browser) }}>
+      <div className="qb-form-heading"><div><h2>{editing ? '为浏览器更换节点' : '开启独立浏览'}</h2><p>选择出口，每个浏览器使用独立资料。</p></div><span className="qb-form-mark"><AppWindow size={22} aria-hidden="true" /></span></div>
       <div className="qb-modes" role="group" aria-label="接入方式">
         <button type="button" className="btn" disabled={!!starting} aria-pressed={nodeMode} onClick={() => changeMode(true)}><Icon name="globe" size={17} />国家 / 节点</button>
         <button type="button" className="btn" disabled={!!starting} aria-pressed={!nodeMode} onClick={() => changeMode(false)}>本机端口</button>
@@ -262,14 +277,14 @@ export function QuickBrowsersPage({ browsers, proxies, routes, windows, pending,
         {editing && <button type="button" className="btn" disabled={!!starting} onClick={() => changeMode(true)}>取消换节点</button>}
       </div>
       {nodeMode ? <>
-        <label className="field"><span>国家或地区</span>
+        <label className="field"><span><b className="qb-step" aria-hidden="true">1</b>国家或地区</span>
           <select aria-label="国家或地区" value={node?.country ?? '-'} disabled={!nodes.length || waiting || !!starting}
             onChange={event => setSelected(countries.get(event.target.value)?.[0].id)}>
             {!node && <option disabled value="-">请选择地区</option>}
             {[...countries].map(([code, items]) => <option key={code} value={code}>{countryName(code)}（{items.length}）</option>)}
           </select>
         </label>
-        <label className="field"><span>FlClash 节点</span>
+        <label className="field"><span><b className="qb-step" aria-hidden="true">2</b>FlClash 节点</span>
           <select aria-label="FlClash 节点" title={node?.name} value={node?.id ?? ''} disabled={!node || waiting || !!starting}
             onChange={event => setSelected(event.target.value)}>
             {!node && <option value="">暂无可选节点</option>}
@@ -292,14 +307,14 @@ export function QuickBrowsersPage({ browsers, proxies, routes, windows, pending,
       </label>
       </>}
       <label className="field">
-        <span>浏览器名称</span>
+        <span>{nodeMode && <b className="qb-step" aria-hidden="true">3</b>}浏览器名称</span>
         <span className="qb-input"><Icon name="browser" size={20} />
           <input aria-label="浏览器名称" autoComplete="off" readOnly={!!editing} placeholder={defaultName} value={customName ?? defaultName}
             onChange={event => setCustomName(event.target.value)} onBlur={() => { if (!customName?.trim()) setCustomName(undefined) }} />
         </span>
       </label>
       <button className="btn btn-primary" disabled={!canStart} aria-busy={formBusy}>
-        {formBusy ? <>{spinner}启动中…</> : <><Icon name="play" fill="currentColor" size={21} />{editing ? '换节点并启动' : '一键启动'}</>}
+        {formBusy ? <>{spinner}启动中…</> : <><ArrowRight size={20} aria-hidden="true" />{editing ? '换节点并启动' : '一键启动'}</>}
       </button>
       <div className="qb-notes" role={conflict ? 'alert' : 'status'}>
         <Icon name={conflict ? 'warning' : 'info'} size={16} />{conflict || hint}
@@ -308,13 +323,13 @@ export function QuickBrowsersPage({ browsers, proxies, routes, windows, pending,
     <section className="qb-library" aria-label="我的浏览器">
       <header className="qb-heading">
         <h2>我的浏览器 <span>{rows.length}</span></h2>
-        {rows.length > 0 && <span>点击「检测出口」会通过该链路访问 Cloudflare</span>}
+        <label className="qb-search"><Search size={17} aria-hidden="true" /><input type="search" aria-label="搜索浏览器" placeholder="搜索名称、地区或节点" value={search} onChange={event => setSearch(event.target.value)} />{search && <button type="button" aria-label="清除浏览器搜索" onClick={() => setSearch('')}><X size={15} aria-hidden="true" /></button>}</label>
       </header>
-      {rows.length > 0 ? <table className="desktop-table qb-table" aria-label="已有浏览器">
+      {displayRows.length > 0 ? <table className="desktop-table qb-table" aria-label="已有浏览器">
         <thead><tr>
           <th>浏览器名称</th><th>状态</th><th>节点 / 端口</th><th>域名白名单</th><th>出口 IP / 地区</th><th>操作</th>
         </tr></thead>
-        <tbody>{rows.map(({ browser, label, route, proxy }) => {
+        <tbody>{displayRows.map(({ browser, label, route, proxy }) => {
           const { id, routeId } = browser
           const saved = browser.nodeId ? byID.get(browser.nodeId) : undefined
           const binding = browser.nodeId && routeId ? { browserId: id, routeId, nodeId: browser.nodeId }
@@ -330,8 +345,8 @@ export function QuickBrowsersPage({ browsers, proxies, routes, windows, pending,
             <td><ConnectionState browser={browser} active={active} opening={opening} /></td>
             <td title={unbound ? undefined : route}>
               {browser.nodeId ? <div className="qb-endpoint">
-                <strong title={saved && (saved.current ? '当前配置' : '本地配置 ' + (sources.indexOf(saved.source) + 1)) + ' · ' + saved.name}>{saved && countryName(saved.country) + ' · '}{saved?.name ?? (scanning ? '读取中…' : '节点已失效')}</strong>
-                <small>{active && browser.nodePort ? '端口 ' + browser.nodePort : '自动分配'}</small>
+                <strong title={saved && (saved.current ? '当前配置' : '本地配置 ' + (sources.indexOf(saved.source) + 1)) + ' · ' + saved.name}>{saved?.name ?? (scanning ? '读取中…' : '节点已失效')}</strong>
+                <small>{saved && countryName(saved.country) + ' · '}{active && browser.nodePort ? '端口 ' + browser.nodePort : '自动分配'}</small>
               </div> : proxy ? <span className="mono selectable-text">{proxy.port}</span> : unbound ? '—' : route}
             </td>
             <td>{binding ? <WhitelistSwitch binding={binding} enabled={!browser.disableDomainWhitelist}
@@ -345,23 +360,25 @@ export function QuickBrowsersPage({ browsers, proxies, routes, windows, pending,
                 onClick={() => void launch(rowTarget, browser)}>
                 {opening ? spinner : <Icon name={unbound ? 'chain' : active ? 'external' : 'play'} size={16} />}{opening ? '启动中' : action}
               </button>}
-              {binding && !active && <button className="btn btn-small qb-change" disabled={opening || !!starting}
-                aria-label={'换节点 · ' + label} onClick={() => {
+              <RowActions name={label} actions={[
+                ...(binding && !active ? [{ label: '换节点', icon: ArrowRightLeft, disabled: opening || !!starting, focusAfterSelect: () => form.current?.querySelector<HTMLSelectElement>('select[aria-label="国家或地区"]') ?? null, onSelect: () => {
                   setNodeMode(true)
                   setEditing(binding)
                   setCustomName(browser.name)
                   if (saved) setSelected(saved.id)
                   form.current?.scrollIntoView({ block: 'start' })
-                }}>换节点</button>}
-              <button className="btn btn-small" aria-label={'管理 · ' + label} onClick={() => onManage(id)}>管理</button>
+                } }] : []),
+                { label: '管理', icon: Settings2, onSelect: () => onManage(id) },
+              ]} />
             </div></td>
           </tr>
         })}</tbody>
       </table> : <div className="desktop-empty">
         <div className="qb-illustration" aria-hidden="true"><Icon name="browser" size={58} strokeWidth={1.35} /><Icon name="plus" size={27} /></div>
-        <strong>还没有独立浏览器</strong><span>选择上方节点或端口，点击「一键启动」即可创建。</span>
+        <strong>{query ? '没有找到匹配的浏览器' : '还没有独立浏览器'}</strong><span>{query ? '试试其他名称、地区、节点或端口。' : '选择上方节点或端口，点击「一键启动」即可创建。'}</span>
+        {query && <button className="btn btn-secondary" onClick={() => setSearch('')}>清除筛选</button>}
       </div>}
-      {rows.length > 0 && <div className="qb-policy"><Icon name="shield" size={17} />新浏览器默认开启域名白名单。关闭后，外部访问仍通过绑定的链路。</div>}
+      {rows.length > 0 && <div className="qb-policy"><Icon name="shield" size={17} />新浏览器默认开启域名白名单，出口 IP 需手动检测。检测会通过当前链路访问 Cloudflare。</div>}
     </section>
   </DesktopWorkspace>
 }

@@ -47,7 +47,7 @@ export function ComponentRuntimeDialog({ label, name, state, browser = false, on
     >
       {browser && (actionable || ready) && <dl className="browser-runtime-versions">
         <div><dt>已安装版本</dt><dd>{installed || (state.phase === 'missing' ? '未安装' : '未能识别')}</dd></div>
-        <div><dt>山水·子房支持版本</dt><dd>{state.version || '未知'}</dd></div>
+        <div><dt>Defend IP支持版本</dt><dd>{state.version || '未知'}</dd></div>
       </dl>}
       {ready ? (
         <p className="browser-runtime-notice">当前内核已通过校验。</p>

@@ -79,7 +79,7 @@ func Executable(base string) (string, error) {
 	directory := mullvadruntime.Directory(base)
 	name := filepath.Join(directory, "mullvadbrowser.exe")
 	if _, err := os.Stat(name); err != nil {
-		return "", fmt.Errorf("Mullvad Browser 组件缺失，请在山水主窗口准备浏览器组件：%w", err)
+		return "", fmt.Errorf("Mullvad Browser 组件缺失，请在 Defend IP 主窗口准备浏览器组件：%w", err)
 	}
 	return name, nil
 }

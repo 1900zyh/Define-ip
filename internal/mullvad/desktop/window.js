@@ -11,13 +11,13 @@
   const socket = new WebSocket(endpoint);
   await new Promise((resolve, reject) => {
     socket.onopen = resolve;
-    socket.onerror = () => reject(new Error('无法连接山水·子房窗口'));
+    socket.onerror = () => reject(new Error('无法连接Defend IP窗口'));
   });
   try {
     await loaded;
     await window.delayedStartupPromise;
     if (Services.policies?.isAllowed('appUpdate') !== false) {
-      throw new Error('浏览器未应用山水·子房的内核更新策略。');
+      throw new Error('浏览器未应用Defend IP 的内核更新策略。');
     }
     const readyPref = 'browser.security_level.noscript_inited';
     if (!Services.prefs.getBoolPref(readyPref, false)) {

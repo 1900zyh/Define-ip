@@ -68,7 +68,7 @@ export function TransactionExplorer({ browsers, routes, openBrowser, transaction
   return (
     <WalletMenu
       label="选择浏览器" value="查看链上详情" mark={<Icon name="external" size={13} />} disabled={disabled}
-      groups={[{ label: '山水·子房浏览器', items }]}
+      groups={[{ label: 'Defend IP 浏览器', items }]}
       commands={[{ id: '', label: '系统浏览器（使用其网络与资料）', mark: <Icon name="external" size={15} /> }]}
       onChoose={choose}
     />

@@ -277,7 +277,7 @@ func (d *desktopApp) buildNativeTrayMenu() (w32.HMENU, map[uint32]func()) {
 	appendItem(menu, w32.MF_STRING|w32.MF_GRAYED, 0, traySummary(browsers))
 	appendItem(menu, w32.MF_SEPARATOR, 0, "")
 	id := nextID()
-	appendItem(menu, w32.MF_STRING, id, "打开山水·子房")
+	appendItem(menu, w32.MF_STRING, id, "打开 Defend IP")
 	callbacks[id] = func() { d.showMain() }
 
 	browserMenu := w32.HMENU(w32.CreatePopupMenu())
@@ -345,7 +345,7 @@ func (d *desktopApp) buildNativeTrayMenu() (w32.HMENU, map[uint32]func()) {
 	callbacks[id] = func() { go d.stopAllTunnels() }
 	appendItem(menu, w32.MF_SEPARATOR, 0, "")
 	id = nextID()
-	appendItem(menu, w32.MF_STRING, id, "退出山水·子房")
+	appendItem(menu, w32.MF_STRING, id, "退出 Defend IP")
 	callbacks[id] = func() { d.requestQuit() }
 	return menu, callbacks
 }
@@ -378,7 +378,7 @@ func (d *desktopApp) requestQuit() {
 		d.quit()
 		return
 	}
-	message := "确定退出山水·子房？"
+	message := "确定退出 Defend IP？"
 	if activeBrowsers > 0 || runningForwards > 0 {
 		message = fmt.Sprintf("还有 %d 个浏览器链路、%d 个转发在运行，退出会断开全部连接。确定退出？", activeBrowsers, runningForwards)
 	}
@@ -411,7 +411,7 @@ func (d *desktopApp) showTrayHintOnce() {
 	}
 	d.trayHintShown = true
 	d.app.Event.Emit("app:tray-hint", map[string]string{
-		"message": "山水·子房已最小化到托盘，链路保持连接",
+		"message": "Defend IP 已最小化到托盘，链路保持连接",
 	})
 }
 
@@ -485,9 +485,9 @@ func tooltipForViews(views []trayBrowserItem) string {
 	}
 	summary := ""
 	if retrying > 0 {
-		summary = fmt.Sprintf("山水·子房 · %d 个浏览器已连接 · %d 个连接中", connected, retrying)
+		summary = fmt.Sprintf("Defend IP · %d 个浏览器已连接 · %d 个连接中", connected, retrying)
 	} else {
-		summary = fmt.Sprintf("山水·子房 · %d 个浏览器已连接", connected)
+		summary = fmt.Sprintf("Defend IP · %d 个浏览器已连接", connected)
 	}
 	if local > 0 {
 		summary += fmt.Sprintf(" · %d 个仅本机", local)

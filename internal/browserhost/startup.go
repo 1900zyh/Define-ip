@@ -24,11 +24,11 @@ func (w *TunnelWindow) homeProgress() (title, message string, spinning bool) {
 		}
 		switch w.status {
 		case "waiting":
-			return "等待确认主机指纹", "请在山水·子房主窗口确认服务器指纹。", false
+			return "等待确认主机指纹", "请在 Defend IP主窗口确认服务器指纹。", false
 		case "failed":
-			return "连接失败", "请在山水·子房主窗口查看链路状态。", false
+			return "连接失败", "请在 Defend IP主窗口查看链路状态。", false
 		case "stopped":
-			return "连接未就绪", "请在山水·子房主窗口查看链路状态。", false
+			return "连接未就绪", "请在 Defend IP主窗口查看链路状态。", false
 		case "initial-retry":
 			return "正在重试连接", "连接成功后将继续打开浏览器。", true
 		case "retrying":

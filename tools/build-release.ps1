@@ -115,7 +115,7 @@ function Write-ReleasePayload([string]$packageDir) {
     }
 
     $readme = @"
-山水·子房 · 简化版 v$Version（Windows 10/11 x64）
+Defend IP v$Version（Windows 10/11 x64）
 
 启动
   双击 shanshui.exe。首次启动会在 exe 同级创建 data/ 目录。
@@ -126,7 +126,7 @@ function Write-ReleasePayload([string]$packageDir) {
   旧浏览器显示「未绑定」时，先关闭对应窗口，再点「绑定并启动」。内置本机浏览器仍仅用于本机转发。
   新浏览器默认开启域名白名单。可在列表中单独切换，关闭后外部网站仍需通过绑定的链路。
   点击「检测出口」会经该线路访问 Cloudflare，显示本次请求的出口 IP 和国家或地区。分流规则可能让其他网站走不同出口。
-  在山水·子房中选择浏览器打开，程序会自动在 runtime/browser/<SHA-256>/ 创建浏览器控制程序。
+  在 Defend IP 中选择浏览器打开，程序会自动在 runtime/browser/<SHA-256>/ 创建浏览器控制程序。
   首次打开浏览器时会询问是否下载 Mullvad Browser $($browserRelease.version)，确认后窗口会显示下载与安装进度。
 
 数据
@@ -161,7 +161,7 @@ function Write-ReleasePayload([string]$packageDir) {
     Set-Content -LiteralPath (Join-Path $packageDir 'README.txt') -Value $readme -Encoding UTF8
 
     $manifest = [ordered]@{
-        name = '山水·子房'
+        name = 'Defend IP'
         version = $Version
         channel = 'portable'
         os = 'windows'

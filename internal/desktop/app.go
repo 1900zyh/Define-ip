@@ -254,7 +254,7 @@ func Run(assets fs.FS, trayIcon []byte, version string) {
 		log.Fatal(err)
 	}
 	if err := paths.Ensure(); err != nil {
-		platform.ShowFatalError("山水·子房", "无法创建绿色数据目录：\n"+err.Error())
+		platform.ShowFatalError("Defend IP", "无法创建绿色数据目录：\n"+err.Error())
 		return
 	}
 	if logFile, err := applog.Open(filepath.Join(paths.LogsDir, "app.log"), 5<<20); err == nil {
@@ -268,7 +268,7 @@ func Run(assets fs.FS, trayIcon []byte, version string) {
 	}
 	releaseInstance, alreadyRunning, err := platform.AcquireSingleInstance(paths.DataDir)
 	if err != nil {
-		platform.ShowFatalError("山水·子房", "无法初始化单实例锁：\n"+err.Error())
+		platform.ShowFatalError("Defend IP", "无法初始化单实例锁：\n"+err.Error())
 		return
 	}
 	if alreadyRunning {
@@ -276,7 +276,7 @@ func Run(assets fs.FS, trayIcon []byte, version string) {
 			log.Printf("existing instance activation requested")
 			return
 		}
-		platform.ShowFatalError("山水·子房已在运行", "同一个数据目录已经有一个山水·子房实例在运行。\n\n请先退出已运行的实例，避免两个进程同时写入加密数据。")
+		platform.ShowFatalError("Defend IP 已在运行", "同一个数据目录已经有一个Defend IP 实例在运行。\n\n请先退出已运行的实例，避免两个进程同时写入加密数据。")
 		return
 	}
 	defer releaseInstance()
@@ -298,10 +298,10 @@ func Run(assets fs.FS, trayIcon []byte, version string) {
 		log.Printf("activation event unavailable: %v", activationErr)
 	}
 	defer platform.CloseActivation(activationHandle)
-	log.Printf("山水·子房 starting version=%s data=%s", d.version, paths.DataDir)
+	log.Printf("Defend IP starting version=%s data=%s", d.version, paths.DataDir)
 	runtimeInfo := platform.DetectWebView2Runtime()
 	if !runtimeInfo.Installed {
-		platform.ShowFatalError("山水·子房 · 缺少 WebView2 Runtime", runtimeInfo.FriendlyError())
+		platform.ShowFatalError("Defend IP · 缺少 WebView2 Runtime", runtimeInfo.FriendlyError())
 		return
 	}
 	profilePath := filepath.Join(paths.DataDir, "profiles.dpapi")
@@ -311,7 +311,7 @@ func Run(assets fs.FS, trayIcon []byte, version string) {
 	}
 	portableLocked, err := profile.IsPortableFile(profilePath)
 	if err != nil {
-		platform.ShowFatalError("山水·子房 · 无法读取加密配置", "无法判断配置文件加密模式，已停止启动以避免覆盖数据。\n\n"+err.Error())
+		platform.ShowFatalError("Defend IP · 无法读取加密配置", "无法判断配置文件加密模式，已停止启动以避免覆盖数据。\n\n"+err.Error())
 		return
 	}
 	var profileStore *profile.Store
@@ -320,7 +320,7 @@ func Run(assets fs.FS, trayIcon []byte, version string) {
 	} else {
 		profileStore, err = profile.Open(profilePath)
 		if err != nil {
-			platform.ShowFatalError("山水·子房 · 无法读取加密配置", "加密 profile/known_hosts 读取失败，已停止启动以避免覆盖数据。\n\n"+err.Error())
+			platform.ShowFatalError("Defend IP · 无法读取加密配置", "加密 profile/known_hosts 读取失败，已停止启动以避免覆盖数据。\n\n"+err.Error())
 			return
 		}
 	}
@@ -336,7 +336,7 @@ func Run(assets fs.FS, trayIcon []byte, version string) {
 	}
 
 	app := application.New(application.Options{
-		Name:        "山水·子房",
+		Name:        "Defend IP",
 		Description: "安全链路与隐私浏览器",
 		Assets: application.AssetOptions{
 			Handler: application.AssetFileServerFS(assets),
@@ -369,7 +369,7 @@ func Run(assets fs.FS, trayIcon []byte, version string) {
 
 	mainWindow := app.Window.NewWithOptions(application.WebviewWindowOptions{
 		Name:             "main",
-		Title:            "山水·子房 · 简化版",
+		Title:            "Defend IP",
 		Width:            platform.DefaultWindowWidth,
 		Height:           platform.DefaultWindowHeight,
 		MinWidth:         1080,

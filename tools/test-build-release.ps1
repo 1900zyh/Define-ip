@@ -46,7 +46,7 @@ try {
     if ($metadata.nodeCoreSha256 -ne $expected -or (Get-FileHash (Join-Path $package $metadata.nodeCore)).Hash -ne $expected) {
         throw 'Wrong core in package'
     }
-    if ($metadata.name -ne '山水·子房') { throw 'Manifest product name differs from the current brand' }
+    if ($metadata.name -ne 'Defend IP') { throw 'Manifest product name differs from the current brand' }
     if ($metadata.gitCommit -ne 'unknown' -or $metadata.executableSha256 -ne (Get-FileHash -LiteralPath $exe).Hash) {
         throw 'Manifest attributed a fixture to the current checkout or recorded the wrong hash'
     }

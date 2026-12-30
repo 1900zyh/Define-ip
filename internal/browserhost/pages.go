@@ -61,7 +61,7 @@ const homeLinkScript = `
 });`
 
 func sessionPromptHTML(name string, count int, dark bool) string {
-	return browserDocument("山水·子房 · 会话恢复", "centered", `<main class="dialog"><h1>是否重新打开 `+fmt.Sprint(count)+` 个标签？</h1><p>浏览器「`+htmlEscape(name)+`」上次关闭时仍保留这些标签。</p>
+	return browserDocument("Defend IP · 会话恢复", "centered", `<main class="dialog"><h1>是否重新打开 `+fmt.Sprint(count)+` 个标签？</h1><p>浏览器「`+htmlEscape(name)+`」上次关闭时仍保留这些标签。</p>
 <label class="remember"><input id="session-remember" type="checkbox">记住本次选择，下次不再询问</label>
 <div class="actions"><button type="button" class="action primary" id="session-restore" onclick="window.chrome.webview.postMessage({type:'session-restore',restore:true,remember:document.getElementById('session-remember').checked})">恢复标签</button>
 <button type="button" class="action" id="session-discard" onclick="window.chrome.webview.postMessage({type:'session-restore',restore:false,remember:document.getElementById('session-remember').checked})">不恢复</button></div></main>`, dark)
@@ -76,15 +76,15 @@ func connectionLostHTML(target, title, reason string, canRetry, dark bool) strin
 	if canRetry {
 		action = `<div class="actions"><a class="action primary" href="` + loadRetryPrefix + `">重试</a></div>`
 	}
-	return browserDocument("山水·子房 · "+title, "centered", `<main class="dialog"><h1>`+htmlEscape(title)+`</h1><p>`+htmlEscape(reason)+`</p>`+destinationHTML(target)+action+`</main>`, dark)
+	return browserDocument("Defend IP · "+title, "centered", `<main class="dialog"><h1>`+htmlEscape(title)+`</h1><p>`+htmlEscape(reason)+`</p>`+destinationHTML(target)+action+`</main>`, dark)
 }
 
 func blockPageHTML(target, reason string, dark bool) string {
-	return browserDocument("山水·子房 · 已阻断外部跳转", "centered", `<main class="dialog"><h1>已阻断外部跳转</h1><p>`+htmlEscape(reason)+`</p>`+destinationHTML(target)+`</main>`, dark)
+	return browserDocument("Defend IP · 已阻断外部跳转", "centered", `<main class="dialog"><h1>已阻断外部跳转</h1><p>`+htmlEscape(reason)+`</p>`+destinationHTML(target)+`</main>`, dark)
 }
 
 func domainPromptHTML(target, host string, dark bool) string {
-	return browserDocument("山水·子房 · 是否允许访问外部域名", "centered", `<main class="dialog"><h1>是否允许访问 `+htmlEscape(host)+`？</h1>
+	return browserDocument("Defend IP · 是否允许访问外部域名", "centered", `<main class="dialog"><h1>是否允许访问 `+htmlEscape(host)+`？</h1>
 <p>这个域名不在当前浏览器的白名单内。</p>`+destinationHTML(target)+`
 <div class="actions"><a class="action primary" href="shanshui://domain-decision/allow-once">仅本次允许</a>
 <a class="action" href="shanshui://domain-decision/allow-always">加入浏览器白名单</a>

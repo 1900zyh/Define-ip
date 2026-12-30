@@ -13,7 +13,7 @@ export async function run() {
   const backupName = 'profiles-' + 'backup'.repeat(15) + '.enc'
   const props = {
     dataDir: 'D:/portable/' + 'long-folder-name/'.repeat(18) + 'data',
-    appVersion: '1.0.35', runtimeVersion: '159.0', runtimeInstalled: true,
+    appVersion: '1.0.37', runtimeVersion: '159.0', runtimeInstalled: true,
     torRuntime: runtime, browserRuntime: runtime,
     browserSummary: { total: 3, connected: 1, failed: 0, localOnly: 1 },
     profileBackups: [{ name: backupName, size: 12345, modified: '2026-12-29 12:00', portable: true }],
@@ -41,8 +41,14 @@ export async function run() {
   const assert = (ok, message) => { if (!ok) throw Error(message) }
   const click = node => { assert(node, 'Missing button'); flushSync(() => node.click()) }
   const find = (text, scope = document) => [...scope.querySelectorAll('button')].find(b => b.textContent.trim() === text)
-  const row = name => [...document.querySelectorAll('.setting-row')].find(r => r.querySelector('.setting-name')?.textContent === name)
-  const group = title => [...document.querySelectorAll('.settings-group')].find(g => g.querySelector('h2')?.textContent === title)
+  const groups = { 外观: '通用', 启动与关闭: '通用', 连接: '通用', 加密与凭据: '隐私与安全', 浏览器与隐私: '隐私与安全', 数据与关于: '组件与关于', 配置备份: '配置备份' }
+  const reveal = element => {
+    const group = element?.closest('.settings-group')
+    if (group?.hidden) click(find(groups[group.querySelector('h2').textContent], document.querySelector('.settings-categories')))
+    return element
+  }
+  const row = name => reveal([...document.querySelectorAll('.setting-row')].find(r => r.querySelector('.setting-name')?.textContent === name))
+  const group = title => reveal([...document.querySelectorAll('.settings-group')].find(g => g.querySelector('h2')?.textContent === title))
   const px = (node, prop) => parseFloat(getComputedStyle(node)[prop])
   const frame = () => new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)))
   flushSync(() => root.render(<Fixture />))
@@ -57,14 +63,19 @@ export async function run() {
     assert(document.querySelectorAll('.setting-row').length === 16, 'Lost settings row')
     for (const element of document.querySelectorAll('.setting-name')) assert(px(element, 'fontSize') >= 16, 'Option title is too small')
     for (const element of document.querySelectorAll('.setting-desc, .desktop-settings button, .desktop-settings .card-note')) assert(px(element, 'fontSize') >= 14, 'Description or control is too small')
-    assert(px(document.querySelector('.settings-card'), 'borderTopLeftRadius') >= 20, 'Missing grouped rounded surface')
-    for (const element of document.querySelectorAll('.setting-row, .settings-card, .segmented, .data-table, .desktop-settings-workspace')) {
-      assert(element.scrollWidth <= element.clientWidth + 1, `${theme} horizontal overflow in ${element.className}`)
-    }
-    for (const r of document.querySelectorAll('.setting-row')) {
-      const description = r.querySelector('.setting-desc').getBoundingClientRect()
-      const control = r.querySelector('.segmented, .setting-actions, button')?.getBoundingClientRect()
-      if (control) assert(description.right <= control.left + 1 || description.bottom <= control.top + 1, 'Control overlaps text')
+    assert(px(document.querySelector('.settings-card'), 'borderTopLeftRadius') === 10, 'Settings surface lost the agreed moderate corner radius')
+    for (const tab of document.querySelectorAll('.settings-categories [role="tab"]')) {
+      click(tab)
+      await frame()
+      assert(tab.getAttribute('aria-selected') === 'true' && document.getElementById(tab.getAttribute('aria-controls')).getAttribute('aria-labelledby') === tab.id, 'Settings category semantics lost')
+      for (const element of document.querySelectorAll('.settings-group:not([hidden]) .setting-row, .settings-group:not([hidden]) .settings-card, .settings-group:not([hidden]) .segmented, .settings-group:not([hidden]) .data-table, .desktop-settings-workspace')) {
+        assert(element.scrollWidth <= element.clientWidth + 1, theme + ' horizontal overflow in ' + element.className)
+      }
+      for (const r of document.querySelectorAll('.settings-group:not([hidden]) .setting-row')) {
+        const description = r.querySelector('.setting-desc').getBoundingClientRect()
+        const control = r.querySelector('.segmented, .setting-actions, button')?.getBoundingClientRect()
+        if (control) assert(description.right <= control.left + 1 || description.bottom <= control.top + 1, 'Control overlaps text')
+      }
     }
     const scroll = document.querySelector('.desktop-settings-workspace .desktop-workspace-body')
     scroll.scrollTop = scroll.scrollHeight
@@ -77,6 +88,10 @@ export async function run() {
     assert(navButton.getBoundingClientRect().bottom <= nav.getBoundingClientRect().bottom + 1, 'Settings navigation clipped')
     scroll.scrollTop = 0
   }
+  const lastTab = document.querySelector('.settings-categories [role="tab"]:last-child')
+  lastTab.focus()
+  flushSync(() => lastTab.dispatchEvent(new KeyboardEvent('keydown', { key: 'Home', bubbles: true })))
+  assert(document.activeElement === document.querySelector('.settings-categories [role="tab"]') && document.activeElement.getAttribute('aria-selected') === 'true', 'Category keyboard selection failed')
   click(find('跟随系统', row('主题')))
   assert(find('跟随系统', row('主题')).getAttribute('aria-pressed') === 'true', 'System theme state lost')
   click(find('退出应用', row('关闭主窗口时')))
@@ -107,5 +122,5 @@ export async function run() {
   click(find('取消', modal))
   assert(!document.querySelector('[role="dialog"]'), 'Password cancel failed')
   root.unmount()
-  return [`${innerWidth}×${innerHeight} 浅深主题、字号、圆角分组`, '长路径与备份文件换行、底部分组可达', '偏好与组件回调、密码及备份对话框']
+  return [`${innerWidth}×${innerHeight} 浅深主题、字号、圆角分组`, '分类切换、键盘操作、长路径与备份可达', '偏好与组件回调、密码及备份对话框']
 }

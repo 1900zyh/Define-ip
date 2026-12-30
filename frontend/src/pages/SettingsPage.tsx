@@ -9,12 +9,13 @@ import { DesktopWorkspace } from '../components/DesktopWorkspace'
 
 import type { ThemePreference } from '../lib/theme'
 import { Icon, type IconName } from '../icons'
+import { Archive, Info, Settings2, ShieldCheck } from 'lucide-react'
 import './settings.css'
 
-function SettingsGroup({ title, children, action }: { title: string; children: ReactNode; action?: ReactNode }) {
+function SettingsGroup({ title, children, action, hidden }: { title: string; children: ReactNode; action?: ReactNode; hidden?: boolean }) {
   const id = useId()
   return (
-    <section className="settings-group" aria-labelledby={id}>
+    <section className="settings-group" aria-labelledby={id} hidden={hidden}>
       <div className="settings-group-heading"><h2 id={id}>{title}</h2>{action}</div>
       <div className="card settings-card">{children}</div>
     </section>
@@ -37,7 +38,7 @@ function browserRuntimeDescription(state: ComponentRuntimeState): string {
     case 'ready': return '已就绪 · ' + (state.installedVersion || state.version)
     case 'missing': return '未安装浏览器组件'
     case 'update-available': return '有兼容更新 · ' + state.version
-    case 'incompatible': return '安装版本与当前山水·子房不兼容，可修复到受支持版本。'
+    case 'incompatible': return '安装版本与当前 Defend IP不兼容，可修复到受支持版本。'
     case 'failed': return state.error || '组件检查失败，请查看并修复。'
     case 'checking': return '正在检测浏览器组件…'
     case 'cancelled': return '已取消准备组件'
@@ -90,6 +91,18 @@ export function SettingsPage({
   onOpenDataDir,
 }: SettingsPageProps) {
   const showToast = useNotice()
+  const [category, setCategory] = useState('general')
+  const tabsId = useId()
+  const categories = [
+    { id: 'general', label: '通用', icon: Settings2 },
+    { id: 'privacy', label: '隐私与安全', icon: ShieldCheck },
+    { id: 'about', label: '组件与关于', icon: Info },
+    { id: 'backups', label: '配置备份', icon: Archive },
+  ]
+  function selectCategory(id: string) {
+    setCategory(id)
+    document.getElementById(tabsId + '-panel')?.closest('.desktop-workspace-body')?.scrollTo({ top: 0 })
+  }
   const [portableEnabled, setPortableEnabled] = useState(false)
   const [portablePrompt, setPortablePrompt] = useState(false)
   const [portablePassword, setPortablePassword] = useState('')
@@ -207,8 +220,20 @@ export function SettingsPage({
       className="desktop-settings-workspace"
       toolbar={savingSettings ? <span className="inline-status"><i className="dot dot-blue" />保存中…</span> : undefined}
     >
-      <div className="settings-list desktop-settings">
-        <SettingsGroup title="外观">
+      <div className="settings-categories" role="tablist" aria-label="设置分类" onKeyDown={event => {
+        const keys = ['ArrowLeft', 'ArrowRight', 'Home', 'End']
+        if (!keys.includes(event.key)) return
+        event.preventDefault()
+        const buttons = [...event.currentTarget.querySelectorAll<HTMLButtonElement>('[role="tab"]')]
+        const index = buttons.findIndex(button => button === document.activeElement)
+        const next = event.key === 'Home' ? 0 : event.key === 'End' ? buttons.length - 1 : (Math.max(0, index) + (event.key === 'ArrowRight' ? 1 : -1) + buttons.length) % buttons.length
+        buttons[next]?.focus()
+        selectCategory(categories[next].id)
+      }}>
+        {categories.map(item => <button key={item.id} id={tabsId + '-' + item.id} type="button" role="tab" aria-selected={category === item.id} aria-controls={tabsId + '-panel'} tabIndex={category === item.id ? 0 : -1} onClick={() => selectCategory(item.id)}><item.icon size={18} aria-hidden="true" />{item.label}</button>)}
+      </div>
+      <div className="settings-list desktop-settings" role="tabpanel" id={tabsId + '-panel'} aria-labelledby={tabsId + '-' + category} tabIndex={0}>
+        <SettingsGroup hidden={category !== 'general'} title="外观">
           <SettingRow icon="settings">
             <div>
               <div className="setting-name">主题</div>
@@ -224,7 +249,7 @@ export function SettingsPage({
           </SettingRow>
         </SettingsGroup>
 
-        <SettingsGroup title="启动与关闭">
+        <SettingsGroup hidden={category !== 'general'} title="启动与关闭">
           <SettingRow icon="close">
             <div>
               <div className="setting-name">关闭主窗口时</div>
@@ -273,7 +298,7 @@ export function SettingsPage({
             <div>
               <div className="setting-name">开机自启</div>
               <div className="setting-desc">
-                登录 Windows 后自动启动山水·子房；仅在用户主动开启时写入 HKCU Run 注册表
+                登录 Windows 后自动启动 Defend IP；仅在用户主动开启时写入 HKCU Run 注册表
               </div>
             </div>
             <div className="segmented">
@@ -295,7 +320,7 @@ export function SettingsPage({
           </SettingRow>
         </SettingsGroup>
 
-        <SettingsGroup title="连接">
+        <SettingsGroup hidden={category !== 'general'} title="连接">
           <SettingRow icon="transfer">
             <div>
               <div className="setting-name">SSH Keepalive</div>
@@ -316,7 +341,7 @@ export function SettingsPage({
           </SettingRow>
         </SettingsGroup>
 
-        <SettingsGroup title="加密与凭据">
+        <SettingsGroup hidden={category !== 'privacy'} title="加密与凭据">
           <SettingRow icon="lock">
             <div>
               <div className="setting-name">可移植主密码加密</div>
@@ -362,7 +387,7 @@ export function SettingsPage({
 
         </SettingsGroup>
 
-        <SettingsGroup title="浏览器与隐私">
+        <SettingsGroup hidden={category !== 'privacy'} title="浏览器与隐私">
           <SettingRow icon="key">
             <div>
               <div className="setting-name">站点默认登录态</div>
@@ -424,7 +449,7 @@ export function SettingsPage({
           </SettingRow>
         </SettingsGroup>
 
-        <SettingsGroup title="数据与关于">
+        <SettingsGroup hidden={category !== 'about'} title="数据与关于">
           <SettingRow icon="site">
             <div>
               <div className="setting-name">数据目录</div>
@@ -467,17 +492,17 @@ export function SettingsPage({
           <SettingRow icon="info">
             <div>
               <div className="setting-name">版本</div>
-              <div className="setting-desc selectable-text">{appVersion ? `山水·子房 v${appVersion}` : '山水·子房'} · WebView2 {runtimeVersion || '检测中'}</div>
+              <div className="setting-desc selectable-text">{appVersion ? `Defend IP v${appVersion}` : 'Defend IP'} · WebView2 {runtimeVersion || '检测中'}</div>
             </div>
           </SettingRow>
         </SettingsGroup>
 
-        <SettingsGroup title="配置备份" action={<button className="btn btn-small btn-secondary" onClick={onRefreshBackups}>刷新</button>}>
+        <SettingsGroup hidden={category !== 'backups'} title="配置备份" action={<button className="btn btn-small btn-secondary" onClick={onRefreshBackups}>刷新</button>}>
           <p className="card-note">
             选择备份后，将在下次启动时恢复。当前配置会另存为一份加密备份。
           </p>
           {restoreScheduled && (
-            <div className="card-note">已安排恢复「{restoreScheduled}」，将在下次启动山水·子房时生效。</div>
+            <div className="card-note">已安排恢复「{restoreScheduled}」，将在下次启动 Defend IP时生效。</div>
           )}
           {loadingBackups ? (
             <div className="hint">正在读取配置备份…</div>
@@ -672,7 +697,7 @@ export function SettingsPage({
       {restoreTarget && (
         <ConfirmDialog
           title="恢复配置备份"
-          message={`下次启动时将恢复「${restoreTarget.name}」。山水·子房会先保留当前配置的加密备份。`}
+          message={`下次启动时将恢复「${restoreTarget.name}」。Defend IP 会先保留当前配置的加密备份。`}
           confirmLabel="安排恢复"
           onCancel={() => { setRestorePassword(''); setRestoreTarget(null) }}
           onConfirm={async () => {

@@ -1,4 +1,5 @@
 import { checkEdgeFixture } from './edge-fixture.mjs'
+import './check-branding.mjs'
 
 for (const size of [{ width: 1280, height: 820 }, { width: 1080, height: 720 }]) {
   await checkEdgeFixture('settings-page', size)

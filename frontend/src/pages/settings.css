@@ -1,15 +1,16 @@
-/* FlClash-inspired grouped desktop settings, implemented with the existing React controls. */
+/* Categorized settings share the desktop typography and surface tokens. */
 .desktop-workspace.desktop-settings-workspace { background: transparent; border: 0; border-radius: 0; }
-.desktop-settings-workspace .desktop-toolbar { background: transparent; border: 0; padding: 4px 12px 20px; min-height: 62px; }
+.desktop-settings-workspace .desktop-toolbar { background: transparent; border: 0; padding: 0 0 20px; min-height: 70px; }
 .desktop-settings-workspace .workspace-title { font-size: 28px; line-height: 38px; margin: 0; }
 .desktop-settings-workspace .desktop-toolbar .inline-status { margin-left: auto; }
 .desktop-settings-workspace .desktop-workspace-body.is-single { overflow-y: auto; overflow-x: hidden; scroll-padding-block: 16px; }
 .desktop-settings-workspace .desktop-list-pane { overflow: visible; background: transparent; }
-.desktop-settings-workspace .desktop-settings { max-width: 1120px; padding: 0 12px 32px; gap: 26px; }
+.desktop-settings-workspace .desktop-settings { max-width: 1120px; padding: 0 1px 32px; gap: 22px; }
 .settings-group { min-width: 0; }
-.settings-group-heading { display: flex; align-items: center; justify-content: space-between; gap: 16px; padding: 0 20px 10px; }
+.settings-group[hidden] { display: none; }
+.settings-group-heading { display: flex; align-items: center; justify-content: space-between; gap: 16px; padding: 0 1px 10px; }
 .settings-group-heading h2 { margin: 0; font-size: 16px; line-height: 24px; font-weight: 600; color: var(--text-sub); }
-.desktop-settings-workspace .desktop-settings .settings-card { margin: 0; padding: 0 20px; border: 0; border-radius: 24px; background: var(--bg-content); box-shadow: none; overflow: hidden; }
+.desktop-settings-workspace .desktop-settings .settings-card { margin: 0; padding: 0 20px; border: 1px solid var(--border); border-radius: 10px; background: var(--bg-content); box-shadow: none; overflow: hidden; }
 .desktop-settings-workspace .desktop-settings .setting-row { display: flex; align-items: center; justify-content: flex-start; gap: 16px; min-height: 84px; padding: 18px 0; border-color: var(--border-subtle); }
 .desktop-settings-workspace .desktop-settings .setting-row > .setting-icon { flex: 0 0 22px; color: var(--text-sub); }
 .desktop-settings-workspace .desktop-settings .setting-row > div:first-of-type { flex: 1 1 auto; min-width: 0; }
@@ -19,12 +20,12 @@
 .desktop-settings-workspace .desktop-settings :is(.card-note, .hint, .chain-empty) { font-size: 14px; line-height: 23px; overflow-wrap: anywhere; }
 .desktop-settings-workspace .desktop-settings .card-note { margin: 0; padding: 16px 0; }
 .desktop-settings-workspace .desktop-settings .chain-empty { padding-block: 16px 24px; }
-.desktop-settings-workspace .desktop-settings .segmented { max-width: 100%; background: var(--bg-seg); border-radius: 24px; padding: 3px; gap: 2px; }
-.desktop-settings-workspace .desktop-settings .segmented button { height: 36px; min-width: 54px; padding: 0 14px; border-radius: 20px; font-size: 14px; white-space: nowrap; }
+.desktop-settings-workspace .desktop-settings .segmented { max-width: 100%; background: var(--bg-seg); border-radius: 7px; padding: 3px; gap: 2px; }
+.desktop-settings-workspace .desktop-settings .segmented button { height: 36px; min-width: 54px; padding: 0 14px; border-radius: 5px; font-size: 14px; white-space: nowrap; }
 .desktop-settings-workspace .desktop-settings .segmented button.active { background: var(--selected-face); color: var(--accent-text); box-shadow: none; font-weight: 600; }
 .desktop-settings-workspace .desktop-settings .segmented button:hover:not(.active) { background: var(--bg-hover); }
 .desktop-settings-workspace .desktop-settings .setting-actions { display: flex; align-items: center; flex-wrap: wrap; gap: 8px; }
-.desktop-settings-workspace .desktop-settings .btn { height: 36px; border-radius: 20px; padding-inline: 16px; font-size: 14px; }
+.desktop-settings-workspace .desktop-settings .btn { height: 36px; border-radius: 5px; padding-inline: 16px; font-size: 14px; }
 .desktop-settings-workspace .desktop-settings :is(.chip, .inline-status) { font-size: 14px; }
 .desktop-settings-workspace .desktop-settings .data-table { table-layout: fixed; width: 100%; font-size: 14px; }
 .desktop-settings-workspace .desktop-settings .data-table :is(th, td) { padding: 12px 8px; font-size: 14px; overflow-wrap: anywhere; white-space: normal; }
@@ -41,3 +42,11 @@
   .desktop-settings-workspace .desktop-settings .setting-row > div:first-of-type { flex-basis: calc(100% - 36px); }
   .desktop-settings-workspace .desktop-settings .setting-row > :is(.segmented, .setting-actions, .btn, .inline-status) { margin-left: 36px; }
 }
+
+.settings-categories { display: flex; align-items: center; flex-wrap: wrap; gap: 5px; padding: 0 0 18px; margin-bottom: 4px; }
+.settings-categories button { display: inline-flex; align-items: center; gap: 8px; height: 38px; padding: 0 14px; border: 1px solid transparent; border-radius: 6px; color: var(--text-muted); background: transparent; font: 500 14px var(--font); white-space: nowrap; }
+.settings-categories button[aria-selected='true'] { color: var(--accent-text); background: var(--bg-content); border-color: var(--border); box-shadow: var(--window-shadow); }
+.settings-categories button:hover { color: var(--text); background: var(--bg-hover); }
+.settings-categories button[aria-selected='true'] svg { color: var(--accent-text); }
+.desktop-settings-workspace .desktop-workspace-body.is-single { position: relative; }
+.desktop-settings-workspace .workspace-heading { margin-bottom: 0; }

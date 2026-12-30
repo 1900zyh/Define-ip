@@ -25,7 +25,7 @@ export function DesktopWorkspace({
   return (
     <section className={`desktop-workspace${className ? ` ${className}` : ''}`} aria-label={title} aria-description={description}>
       <div className="desktop-toolbar" role="group" aria-label={`${title}操作`}>
-        <h1 className="workspace-title">{title}</h1>
+        <div className="workspace-heading"><h1 className="workspace-title">{title}</h1><p>{description}</p></div>
         {toolbar}
       </div>
       <div className={`desktop-workspace-body${details !== undefined ? ' has-details' : ' is-single scroll-area'}`}>

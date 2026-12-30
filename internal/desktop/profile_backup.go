@@ -83,7 +83,7 @@ func (d *desktopApp) onProfileRestore(event *application.CustomEvent) {
 	if d.app != nil {
 		d.app.Event.Emit("profile:restore-scheduled", map[string]any{
 			"requestId": req.RequestID, "name": req.Name,
-			"message": "已安排恢复，请退出并重新打开山水·子房",
+			"message": "已安排恢复，请退出并重新打开 Defend IP",
 		})
 	}
 }

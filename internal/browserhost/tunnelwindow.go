@@ -288,7 +288,7 @@ func newTunnelWindow(h *Host, id, name, status string, opts PageOptions) (*Tunne
 			Maximized: opts.Window.Maximized,
 		}
 	}
-	window, err := createChromeWindowWithBounds("山水·子房 · "+name, h.visible, bounds)
+	window, err := createChromeWindowWithBounds("Defend IP · "+name, h.visible, bounds)
 	if err != nil {
 		return nil, err
 	}
@@ -1090,7 +1090,7 @@ func (w *TunnelWindow) chromeTitle() string {
 // brandLabel is the fixed window identity. Page titles belong to the tab strip
 // and the native window title; they must not move the brand or its width.
 func (w *TunnelWindow) brandLabel() string {
-	return "山水·子房 · " + w.name
+	return "Defend IP · " + w.name
 }
 
 // setTabTitle applies a document title to the tab label and, when the tab is

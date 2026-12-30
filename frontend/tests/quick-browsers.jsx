@@ -18,11 +18,19 @@ export async function run() {
     field.dispatchEvent(new Event('input', { bubbles: true }))
   })
   const start = () => document.querySelector('.qb-form .btn-primary')
-  const action = label => document.querySelector('button[aria-label="' + label + '"]')
+  const action = label => document.querySelector('[aria-label="' + label + '"]')
   const click = async el => {
     assert(el && !el.disabled, 'missing or disabled button')
     flushSync(() => el.click())
     await tick()
+  }
+  const openMenu = async name => {
+    const trigger = action('更多操作 · ' + name)
+    assert(trigger, 'missing row menu trigger')
+    trigger.focus()
+    flushSync(() => trigger.dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowDown', bubbles: true })))
+    await tick()
+    assert(document.querySelector('[role="menu"]'), 'row menu did not open from the keyboard')
   }
   const local = { id: '__local__', name: '本地浏览器', localOnly: true, fixedLocal: true }
   const solo = { id: 'solo', name: '旧浏览器', localOnly: true }
@@ -78,6 +86,7 @@ export async function run() {
   await click(action('启动 · 办公'))
   assert(starts[1].join('|') === '7891|旧浏览器|solo' && starts[2].join('|') === '7890|办公|a', 'row lost selected endpoint or identity')
   assert(!action('启动 · 其他') && !action('检测出口 · 其他'), 'rewrote complex route')
+  await openMenu('其他')
   await click(action('管理 · 其他'))
   assert(managed[0] === 'b', 'wrong manager selection')
   fill(name(), '办公')
@@ -122,13 +131,19 @@ export async function run() {
   assert(starts.at(-1)[0].nodeId === 'jp2' && starts.at(-1)[1] === '日本-浏览器-2', 'wrong node selection')
   fill(name(), '办公')
   assert(start().disabled, 'implicit change to existing browser')
+  await openMenu('办公')
   await click(action('换节点 · 办公'))
+  assert(document.activeElement?.getAttribute('aria-label') === '国家或地区', 'Changing node did not move keyboard focus to the form')
   await click(start())
   const [choice, ,id] = starts.at(-1)
   assert(id === 'a' && choice.previousPort === 7890 && choice.routeId === 'r' && choice.nodeId === 'jp2', 'wrong explicit rebind')
   const bound = { ...linked, nodeId: 'jp2', routeId: 'flnode:jp2', nodePort: 23456 }
   draw({ browsers: [bound], windows: { a: 'open' } })
+  await openMenu('办公')
   assert(!action('换节点 · 办公') && document.querySelector('.qb-endpoint').textContent.includes('23456'), 'unsafe rebind or no port')
+  flushSync(() => document.querySelector('[role="menu"]').dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true })))
+  await tick()
+  assert(!document.querySelector('[role="menu"]') && document.activeElement === action('更多操作 · 办公'), 'menu Escape did not restore trigger focus')
   await click(action('检测出口 · 办公'))
   assert(checks.at(-1).nodeId === 'jp2' && !checks.at(-1).port && snapshot().includes('日本'), 'incorrect active node check')
   draw({ browsers: [bound] })

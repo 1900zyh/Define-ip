@@ -389,7 +389,7 @@ func (d *desktopApp) ensureBrowserHostLocked(req OpenBrowserRequest) (*browsercl
 
 	exe, err := os.Executable()
 	if err != nil {
-		return nil, fmt.Errorf("无法定位山水·子房可执行文件：%w", err)
+		return nil, fmt.Errorf("无法定位Defend IP可执行文件：%w", err)
 	}
 	identity := browseridentity.For(browserID, browser.RouteID)
 	dataDir := d.browserHostDataDir(identity.HostKey)

@@ -22,9 +22,9 @@ func (r WebView2Runtime) FriendlyError() string {
 		return ""
 	}
 	if r.Error != nil {
-		return fmt.Sprintf("未检测到可用的 WebView2 Runtime。\n\n山水·子房需要 Microsoft Edge WebView2 Runtime 才能显示界面。\n请安装 WebView2 Runtime 后重试。\n\n详情：%v", r.Error)
+		return fmt.Sprintf("未检测到可用的 WebView2 Runtime。\n\nDefend IP 需要 Microsoft Edge WebView2 Runtime 才能显示界面。\n请安装 WebView2 Runtime 后重试。\n\n详情：%v", r.Error)
 	}
-	return "未检测到可用的 WebView2 Runtime。\n\n山水·子房需要 Microsoft Edge WebView2 Runtime 才能显示界面。\n请安装 WebView2 Runtime 后重试。"
+	return "未检测到可用的 WebView2 Runtime。\n\nDefend IP 需要 Microsoft Edge WebView2 Runtime 才能显示界面。\n请安装 WebView2 Runtime 后重试。"
 }
 
 // DetectWebView2Runtime checks the installed evergreen runtime via the

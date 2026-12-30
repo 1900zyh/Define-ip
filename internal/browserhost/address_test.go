@@ -194,7 +194,7 @@ func TestTabDisplayTitleFallsBackToSiteName(t *testing.T) {
 	if got := w.chromeTitle(); got != "真正的页面标题" {
 		t.Fatalf("chrome page title = %q", got)
 	}
-	if got := w.brandLabel(); got != "山水·子房 · 浏览器" {
+	if got := w.brandLabel(); got != "Defend IP · 浏览器" {
 		t.Fatalf("brand label = %q, want the fixed browser name", got)
 	}
 }

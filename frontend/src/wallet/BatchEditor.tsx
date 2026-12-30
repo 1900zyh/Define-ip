@@ -132,7 +132,7 @@ export function BatchEditor({ wallet, network, source, onSave, onClose }: Editor
             placeholder={network.Tron ? '不含租金' : mode === 'contract' ? '含授权和转账费用' : '全部转账的网络费'} onChange={e => setLimit(e.target.value)} />
         </label>
       </div>
-      {mode === 'contract' && <label>山水分发合约地址
+      {mode === 'contract' && <label>分发合约地址
         <input value={contract} onChange={e => setContract(e.target.value)} disabled={!!busy} required spellCheck={false} placeholder="已部署的分发合约地址 0x…" />
         <span>合约分发需要代币授权，同组收款信息可在同一笔公开交易中查看。</span>
       </label>}

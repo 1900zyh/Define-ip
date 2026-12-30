@@ -355,10 +355,10 @@ export default function App() {
       setRecoverySaveConfirmed(false)
     })
     const offTrayHint = Events.On('app:tray-hint', (event: any) => {
-      showToast(typeof event?.data?.message === 'string' ? event.data.message : '山水·子房已最小化到托盘')
+      showToast(typeof event?.data?.message === 'string' ? event.data.message : 'Defend IP 已最小化到托盘')
     })
     const offQuitRequest = Events.On('app:quit-request', (event: any) => {
-      const message = typeof event?.data?.message === 'string' ? event.data.message : '确定退出山水·子房？'
+      const message = typeof event?.data?.message === 'string' ? event.data.message : '确定退出 Defend IP？'
       setQuitPrompt((previous) => previous ?? { message })
     })
     const logLine = (row: any): LogLine => ({
@@ -730,7 +730,7 @@ export default function App() {
             <div className="wizard-header">
               <div>
                 <h2>解锁可移植密码库</h2>
-                <p>山水·子房需要对 profiles.dpapi 进行主密码解密后才能加载服务器、链路和浏览器。</p>
+                <p>Defend IP 需要对 profiles.dpapi 进行主密码解密后才能加载服务器、链路和浏览器。</p>
               </div>
             </div>
             <div className="startup-lock-body">
@@ -944,9 +944,9 @@ export default function App() {
       <ToastStack items={toasts} onClose={closeToast} />
       {quitPrompt && (
         <ConfirmDialog
-          title="退出山水·子房"
+          title="退出 Defend IP"
           message={quitPrompt.message}
-          confirmLabel="退出山水·子房"
+          confirmLabel="退出 Defend IP"
           busyLabel="正在退出…"
           elevated
           onCancel={() => setQuitPrompt(null)}

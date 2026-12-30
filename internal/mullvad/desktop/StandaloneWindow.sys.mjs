@@ -41,7 +41,7 @@ export function installStandaloneWindow(win, { captionButtons, selectedContext, 
   showFailures.className = 'restore-summary';
   showFailures.hidden = true;
   statusBar.shadow.append(protections, showFailures, sessionName);
-  const brand = element('span', '山水·子房浏览器');
+  const brand = element('span', 'Defend IP 浏览器');
   brand.className = 'brand';
   const homeButton = button('', () => showHome());
   homeButton.className = 'home-button';
@@ -513,7 +513,7 @@ export function installStandaloneWindow(win, { captionButtons, selectedContext, 
     body.className = 'home';
     const mast = element('header');
     mast.className = 'mast';
-    mast.append(element('h1', model.name || '山水·子房浏览器'), element('p', model.status));
+    mast.append(element('h1', model.name || 'Defend IP 浏览器'), element('p', model.status));
     body.replaceChildren(mast);
     renderRestoreFailures();
     const home = homeData || {};
@@ -613,7 +613,7 @@ export function installStandaloneWindow(win, { captionButtons, selectedContext, 
     const id = model.active;
     const titles = { restore: '恢复上次的标签页？', domain: '是否允许访问这个域名？', failure: '网页加载失败', error: '网页加载失败', blocked: '访问已阻止', waiting: '等待链路连接', loading: '正在打开网页', 'no-content': '此次请求未打开新网页' };
     if (kind === 'loading') titles.loading = '正在打开' + (currentTab()?.title || '网页');
-    body.append(element('h1', titles[kind] || '山水·子房浏览器'));
+    body.append(element('h1', titles[kind] || 'Defend IP 浏览器'));
     if (kind === 'restore') body.append(element('p', '上次关闭时有 ' + (panel.count || 0) + ' 个标签页。'));
     if (panel.message) body.append(element('p', panel.message));
     if (panel.host) body.append(element('strong', panel.host));
@@ -668,7 +668,7 @@ export function installStandaloneWindow(win, { captionButtons, selectedContext, 
     const policy = currentTab()?.webRTC ? 'WebRTC 已允许' : 'WebRTC 已禁用';
     const text = '已拦截 ' + (model.blocked || 0) + ' 个外部请求 · ' + policy + ' · Mullvad Browser';
     if (protections.textContent !== text) protections.textContent = text;
-    const name = '独立会话 · ' + (model.name || '山水·子房浏览器');
+    const name = '独立会话 · ' + (model.name || 'Defend IP 浏览器');
     if (sessionName.textContent !== name) sessionName.textContent = name;
   }
   function update(next) {
@@ -697,8 +697,8 @@ export function installStandaloneWindow(win, { captionButtons, selectedContext, 
         optimisticSelection = null;
       }
     }
-    const title = model.name ? '山水·子房 · ' + model.name : '山水·子房浏览器';
-    brand.textContent = model.name || '山水·子房浏览器';
+    const title = model.name ? 'Defend IP · ' + model.name : 'Defend IP 浏览器';
+    brand.textContent = model.name || 'Defend IP 浏览器';
     brand.title = title;
     doc.title = title;
     for (const surface of [strip, pageArea, feedback, statusBar]) surface.host.toggleAttribute('data-dark', !!model.dark);

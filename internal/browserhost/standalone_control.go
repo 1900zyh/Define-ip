@@ -23,7 +23,7 @@ import (
 // entry points. Reject an unscoped invocation before opening any profile.
 func RunStandaloneCommand(args []string, in io.Reader, out, stderr io.Writer) int {
 	if len(args) != 2 || args[0] != "--instance" || args[1] == "" {
-		fmt.Fprintln(stderr, "请在山水·子房中选择浏览器并打开。")
+		fmt.Fprintln(stderr, "请在 Defend IP 中选择浏览器并打开。")
 		return 2
 	}
 	if err := RunStandaloneControl(context.Background(), args[1], in, out); err != nil {
