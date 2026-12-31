@@ -1,4 +1,4 @@
-export type PageKey = 'quick' | 'servers' | 'proxies' | 'tor' | 'routes' | 'forwards' | 'wallet' | 'browsers' | 'logs' | 'settings'
+export type PageKey = 'quick' | 'servers' | 'proxies' | 'tor' | 'routes' | 'forwards' | 'browsers' | 'logs' | 'settings'
 
 export type AuthType = 'key' | 'password'
 

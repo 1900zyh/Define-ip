@@ -1,4 +1,3 @@
-import type { WalletNotification, WalletTarget } from './wallet/useWallet'
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { Events, JSONStream } from '@wailsio/runtime'
 import { TitleBar } from './components/TitleBar'
@@ -15,7 +14,6 @@ import { useModalFocusTrap } from './components/useModalFocusTrap'
 import { ServersPage } from './pages/ServersPage'
 import { ProxiesPage } from './pages/ProxiesPage'
 import { RoutesPage } from './pages/RoutesPage'
-import { WalletPage } from './wallet/WalletPage'
 import { TorPage } from './pages/TorPage'
 import { ForwardsPage } from './pages/ForwardsPage'
 import { BrowsersPage } from './pages/BrowsersPage'
@@ -57,8 +55,6 @@ export default function App() {
   const browserRuntime = useComponentRuntime('browser')
   const torRuntime = useComponentRuntime('tor')
   const [page, setPage] = useState<PageKey>('quick')
-  const [walletTarget, setWalletTarget] = useState<WalletTarget | null>(null)
-  const clearWalletTarget = useCallback(() => setWalletTarget(null), [])
   const [routeSelection, setRouteSelection] = useState<string | null>(null)
   const [servers, setServers] = useState<ServerView[]>([])
   const [proxies, setProxies] = useState<RouteProxyView[]>([])
@@ -132,26 +128,6 @@ export default function App() {
   const [migrationReport, setMigrationReport] = useState<MigrationReport | null>(null)
   const [quitPrompt, setQuitPrompt] = useState<{ message: string } | null>(null)
   const { toasts, showToast, closeToast } = useToasts()
-  useEffect(() => {
-    const listen = (event: Event) => {
-      const n = (event as CustomEvent<WalletNotification>).detail
-      if (!n) return
-      const open = () => {
-        setWalletTarget({ ID: n.Wallet, Number: n.Number, Network: n.Network, Asset: n.Asset, Hash: n.Hash, Event: n.Event || '', Kind: n.Kind || '' })
-        setPage('wallet')
-      }
-      if (n.Action === 'open') { open(); return }
-      if (n.Action === 'refresh') {
-        const tone = n.RefreshState === 'complete' ? 'success' : n.RefreshState === 'failed' ? 'error' : 'info'
-        showToast(n.Message, tone, { dismiss: n.RefreshState === 'partial' || tone === 'error' ? 'click' : 'auto', key: ['wallet-refresh', n.Wallet, n.Network, n.Number].join('/') })
-        return
-      }
-      showToast(n.Message, 'info', { title: [n.WalletName, n.AccountName], dismiss: 'click', action: open, key: [n.Wallet, n.Number, n.Network, n.Asset, n.Hash, n.Event, n.Kind].join('/') })
-    }
-    window.addEventListener('shanshui-wallet-notice', listen)
-    return () => window.removeEventListener('shanshui-wallet-notice', listen)
-  }, [showToast])
-
 
   useEffect(() => {
     const openFromTray = (payload: { browserId: string; url?: string; siteName?: string; siteId?: string }, needsTor = false) => {
@@ -820,10 +796,6 @@ export default function App() {
           )}
           {page === 'proxies' && (
             <ProxiesPage proxies={proxies} routes={routes} loading={!listsLoaded.proxies} onSave={saveProxy} onDelete={deleteProxy} onTest={testProxy} />
-          )}
-          {page === 'wallet' && !startupLocked && (
-            <WalletPage routes={routes} ensureRoute={ensureRouteReady} target={walletTarget} clearTarget={clearWalletTarget}
-              browsers={listsLoaded.browsers && listsLoaded.routes ? browsers : undefined} openBrowser={openBrowser} />
           )}
           {page === 'tor' && (
             <TorPage runtime={torRuntime.state} routes={routes} servers={servers} proxies={proxies} browsers={browsers} loadingRoutes={!listsLoaded.routes}

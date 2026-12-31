@@ -222,16 +222,6 @@ func (d *desktopApp) entityInUse(kind, id string) bool {
 		return false
 	}
 	resolver := d.routeSnapshot()
-	if d.routeManager != nil {
-		for key, st := range d.routeManager.Statuses() {
-			if strings.HasPrefix(key, "wallet:") {
-				hops, _, err := route.ExpandRouteID(st.RouteID, resolver)
-				if (kind == "route" && st.RouteID == id) || (err == nil && expandedUses(hops, kind, id)) {
-					return true
-				}
-			}
-		}
-	}
 	d.runtimeMu.Lock()
 	browserIDs := make([]string, 0, len(d.browserRuntimes))
 	for browserID := range d.browserRuntimes {

@@ -24,7 +24,6 @@ func (d *desktopApp) initRouteRuntime(store *profile.Store) {
 	if store == nil {
 		return
 	}
-	d.wallet.setRoutes(nil)
 	if d.routeManager != nil {
 		d.routeManager.CloseAll()
 	}
@@ -71,7 +70,6 @@ func (d *desktopApp) initRouteRuntime(store *profile.Store) {
 	})
 	d.routeManager.SetKeepAlive(d.settings.EffectiveKeepAliveSeconds())
 	d.routeManager.SetSnapshot(d.routeSnapshot())
-	d.wallet.setRoutes(d.routeManager)
 	if d.forwards == nil {
 		d.forwards = forwardgroup.New(d.routeManager)
 	} else {

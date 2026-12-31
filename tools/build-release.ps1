@@ -83,9 +83,6 @@ function Write-ReleasePayload([string]$packageDir) {
     $bineLicense = Join-Path $packageDir 'licenses\bine'
     New-Item -ItemType Directory -Path $bineLicense -Force | Out-Null
     Copy-Item -LiteralPath (Join-Path $root 'internal\torruntime\licenses\bine-LICENSE.txt') -Destination $bineLicense
-    $walletLicense = Join-Path $packageDir 'licenses\wallet'
-    New-Item -ItemType Directory -Path $walletLicense -Force | Out-Null
-    Copy-Item -LiteralPath (Join-Path $root 'internal\wallet\licenses\THIRD-PARTY.txt') -Destination $walletLicense
     $wailsLicense = Join-Path $packageDir 'licenses\wails'
     New-Item -ItemType Directory -Path $wailsLicense -Force | Out-Null
     Copy-Item -LiteralPath (Join-Path $root 'internal\webview2\LICENSE-wails'), (Join-Path $root 'internal\webview2\NOTICE.md') -Destination $wailsLicense
@@ -144,8 +141,6 @@ Defend IP v$Version（Windows 10/11 x64）
   licenses/bine/          Tor 控制协议库的许可证
   runtime/tor/            首次使用时下载的 Tor 组件及上游许可证
   data/tor/               Tor 线路状态
-  data/wallets/           独立加密的本地钱包
-  licenses/wallet/        钱包依赖的第三方许可证
   data/logs/              日志目录
 
 绿色版说明

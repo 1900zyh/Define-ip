@@ -10,8 +10,8 @@ info:
   productIdentifier: "com.shanshui.app" # The unique product identifier
   description: "Defend IP" # The application description
   copyright: "(c) 2026, 山水" # Copyright text
-  comments: "链路管理、独立浏览器与本地钱包" # Comments
-  version: "1.0.40" # The application version
+  comments: "链路管理、独立浏览器与端口转发" # Comments
+  version: "1.0.41" # The application version
   # cfBundleIconName: "appicon" # The macOS icon name in Assets.car icon bundles (optional)
   #                               # Should match the name of your .icon file without the extension
   #                               # If not set and Assets.car exists, defaults to "appicon"

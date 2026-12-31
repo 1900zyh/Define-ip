@@ -107,7 +107,7 @@ export async function run() {
 
   assert(routes.filter(includesTor).length === 1 && includesTor(secondary), 'missing hop array blocked Tor routes')
   const session = (state, hop, status = {}, stale = false) => torSessionDetails({
-    key: 'wallet:sample', hop: { ...tor, ...hop }, status: { state, ...status },
+    key: 'browser:sample', hop: { ...tor, ...hop }, status: { state, ...status },
   }, stale)
   const connected = { state: 'ready' }
   const stale = session('ready', connected, {}, true)

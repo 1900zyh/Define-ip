@@ -203,7 +203,7 @@ func TestUpgradeKDF(t *testing.T) {
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			const password = "test-only"
-			plain := []byte("wallet envelope")
+			plain := []byte("test envelope")
 			original, recovery, err := Seal(plain, password, tc.old)
 			if err != nil {
 				t.Fatal(err)

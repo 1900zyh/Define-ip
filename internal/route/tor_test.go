@@ -43,7 +43,7 @@ func TestTorRouteExpansion(t *testing.T) {
 }
 
 // SSHTestTorRoute uses a temporary SSH host with a pinned test key.
-// Supplying a starter lets the wallet tests exercise an isolated Tor hop.
+// Supplying a starter allows tests to provide an isolated Tor hop.
 type SSHTestTorRoute struct {
 	*Session
 	Forwards              func() int32

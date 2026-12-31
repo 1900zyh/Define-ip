@@ -165,7 +165,6 @@ func init() {
 type desktopApp struct {
 	trayIcon          []byte
 	version           string
-	wallet            walletHost
 	browserComponent  *component.Manager
 	torDirectory      string
 	torStateRoot      string
@@ -431,7 +430,6 @@ func Run(assets fs.FS, trayIcon []byte, version string) {
 	d.registerRuntimeEvents(app)
 	d.registerServerResources(app)
 	d.registerTerminal(app)
-	d.registerWallet(app, filepath.Join(paths.DataDir, "wallets"))
 	reportRestore := sync.OnceFunc(func() {
 		if sessionErr != nil {
 			d.emitSettingsError("标签恢复暂不可用：" + sessionErr.Error())
@@ -534,7 +532,6 @@ func Run(assets fs.FS, trayIcon []byte, version string) {
 	}
 
 	app.OnShutdown(func() {
-		d.wallet.stop()
 		if d.forwards != nil {
 			d.forwards.StopAll()
 		}
@@ -549,7 +546,6 @@ func Run(assets fs.FS, trayIcon []byte, version string) {
 }
 
 func (d *desktopApp) stopAllTunnels() {
-	d.wallet.disconnect()
 	d.autoStartMu.Lock()
 	if d.forwards != nil {
 		d.forwards.StopAll()
@@ -657,7 +653,6 @@ func (d *desktopApp) showMain() {
 }
 
 func (d *desktopApp) quit() {
-	d.wallet.stop()
 	d.mu.Lock()
 	d.quitting = true
 	d.mu.Unlock()

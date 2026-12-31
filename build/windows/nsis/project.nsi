@@ -101,8 +101,6 @@ Section
     File "..\..\..\internal\mullvadruntime\licenses\go-download-LICENSE.txt"
     SetOutPath "$INSTDIR\licenses\bine"
     File "..\..\..\internal\torruntime\licenses\bine-LICENSE.txt"
-    SetOutPath "$INSTDIR\licenses\wallet"
-    File "..\..\..\internal\wallet\licenses\THIRD-PARTY.txt"
     SetOutPath $INSTDIR
 
     CreateShortcut "$SMPROGRAMS\${INFO_PRODUCTNAME}.lnk" "$INSTDIR\${PRODUCT_EXECUTABLE}"
@@ -117,7 +115,7 @@ SectionEnd
 Section "uninstall" 
     !insertmacro wails.setShellContext
 
-    # Portable profiles, wallets and runtime components can live alongside the application.
+    # Portable profiles and runtime components can live alongside the application.
     # Remove the installer payload by name and prune only empty directories.
     Delete "$INSTDIR\${PRODUCT_EXECUTABLE}"
     Delete "$INSTDIR\licenses\7zip\License.txt"
@@ -125,12 +123,10 @@ Section "uninstall"
     Delete "$INSTDIR\licenses\grab\grab-LICENSE.txt"
     Delete "$INSTDIR\licenses\go-download\go-download-LICENSE.txt"
     Delete "$INSTDIR\licenses\bine\bine-LICENSE.txt"
-    Delete "$INSTDIR\licenses\wallet\THIRD-PARTY.txt"
     RMDir "$INSTDIR\licenses\7zip"
     RMDir "$INSTDIR\licenses\grab"
     RMDir "$INSTDIR\licenses\go-download"
     RMDir "$INSTDIR\licenses\bine"
-    RMDir "$INSTDIR\licenses\wallet"
     RMDir "$INSTDIR\licenses"
 
     Delete "$SMPROGRAMS\${INFO_PRODUCTNAME}.lnk"

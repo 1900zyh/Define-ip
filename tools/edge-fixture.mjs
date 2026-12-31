@@ -14,8 +14,8 @@ const cache = path.join(root, '.cache', 'edge-ui')
 const edge = process.env.EDGE_EXE || path.join(process.env['ProgramFiles(x86)'], 'Microsoft', 'Edge', 'Application', 'msedge.exe')
 
 const runtime = `
-  export const Stream = () => window.walletTestStream()
-  export const Clipboard = { SetText: async value => window.walletTestCopy(value) }
+  export const Stream = name => { throw new Error("Unexpected desktop stream: " + name) }
+  export const Clipboard = { SetText: async value => window.fixtureCopy?.(value) }
   export const Window = { IsMinimised: async () => false }
   export const Events = { On: () => () => {}, Emit: async (...args) => window.fixtureEmit?.(...args) }
   export function JSONStream(name) { throw new Error('Unexpected desktop stream: ' + name) }
@@ -51,7 +51,6 @@ function fixturePlugin(name, finish) {
             try {
               const fixture = await import('/tests/${name}.jsx')
               const passed = await fixture.run()
-              // The wallet fixture reports its own results through /result.
               if (passed !== undefined) await report({ passed })
             } catch (error) { await fail(error) }
           </script></html>`)

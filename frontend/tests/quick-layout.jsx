@@ -38,6 +38,8 @@ export async function run() {
   const count = () => document.querySelectorAll('.qb-table tbody tr').length
   assert(filters.map(button => button.querySelector('span').textContent).join(',') === '4,1,3,2', 'Window and attention counts must be independent')
   assert(!document.querySelector('.qb-form') && count() === 4, 'Homepage should start on the list')
+  const navItems = [...document.querySelectorAll('.nav-item')].map(item => item.textContent.trim())
+  assert(navItems.includes('快捷浏览器') && navItems.includes('浏览器') && navItems.includes('设置') && !navItems.includes('钱包'), 'Unexpected management navigation after wallet removal')
   const toggle = document.querySelector('.nav-toggle')
   click(toggle)
   assert(!document.querySelector('#network-links').offsetHeight && toggle.getAttribute('aria-expanded') === 'false', 'Network section not collapsed')

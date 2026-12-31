@@ -1,4 +1,4 @@
-import { AppWindow, ArrowRightLeft, Cable, FileText, Globe2, ChevronDown, Server, Settings2, ShieldCheck, Wallet, Zap, type LucideIcon } from 'lucide-react'
+import { AppWindow, ArrowRightLeft, Cable, FileText, Globe2, ChevronDown, Server, Settings2, ShieldCheck, Zap, type LucideIcon } from 'lucide-react'
 import { useState } from 'react'
 import type { PageKey } from '../types'
 
@@ -8,7 +8,6 @@ const groups: { label: string; items: { key: PageKey; label: string; icon: Lucid
     items: [
       { key: 'quick', label: '快捷浏览器', icon: Zap },
       { key: 'browsers', label: '浏览器', icon: AppWindow },
-      { key: 'wallet', label: '钱包', icon: Wallet },
     ],
   },
   {

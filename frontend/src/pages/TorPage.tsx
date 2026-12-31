@@ -99,7 +99,6 @@ function RetryCountdown({ retryAt }: { retryAt: number }) {
 }
 
 function ownerName(key: string, browsers: BrowserView[], servers: ServerView[]) {
-  if (key.startsWith('wallet:')) return '钱包'
   if (key.startsWith('brw:')) {
     const browser = browsers.find((item) => item.id === key.slice(4))
     return `浏览器 · ${browser?.name || '未知浏览器'}`

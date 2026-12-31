@@ -16,7 +16,7 @@ try {
     $inputs = @('LICENSE', 'build/licenses/mihomo-LICENSE', 'tools/build-release.ps1', 'internal/mullvadruntime/release.json',
         'internal/mullvadruntime/extractor/License.txt', 'internal/mullvadruntime/extractor/README.md',
         'internal/mullvadruntime/licenses/grab-LICENSE.txt', 'internal/mullvadruntime/licenses/go-download-LICENSE.txt',
-        'internal/torruntime/licenses/bine-LICENSE.txt', 'internal/wallet/licenses/THIRD-PARTY.txt',
+        'internal/torruntime/licenses/bine-LICENSE.txt',
         'internal/webview2/LICENSE-wails', 'internal/webview2/NOTICE.md',
         'build/licenses/THIRD-PARTY-GO.txt', 'build/licenses/THIRD-PARTY-FRONTEND.txt')
     foreach ($inputFile in $inputs) {
@@ -53,6 +53,7 @@ try {
     $firstZip = [IO.Compression.ZipFile]::OpenRead($archive)
     try {
         $expectedEntries = @($firstZip.Entries.FullName | Sort-Object)
+        if ($expectedEntries -match '(^|[\/])(wallets?|data|runtime)([\/]|$)') { throw 'Portable ZIP includes legacy or user data' }
         $sourceLicense = Join-Path $root 'LICENSE'
         if (![IO.File]::ReadAllText($sourceLicense).Contains('https://github.com/shanshuiapi/shanshui-zifang')) {
             throw 'Project license is missing the original repository URL'

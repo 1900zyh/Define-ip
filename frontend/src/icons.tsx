@@ -33,7 +33,6 @@ export type IconName =
   | 'globe'
   | 'home'
   | 'external'
-  | 'wallet'
   | 'accounts'
   | 'coin'
   | 'copy'
@@ -171,7 +170,6 @@ const paths: Record<IconName, JSX.Element> = {
   receive: <path d="m17 5-11 11m0-7v7h7M18 15v4H5"/>,
   send: <path d="M6 17 17 6m-7 0h7v7M5 8v11h11"/>,
   import: <path d="M12 3v11m-4-4 4 4 4-4M4 15v4a1 1 0 0 0 1 1h14a1 1 0 0 0 1-1v-4"/>,
-  wallet: (<><rect x="3" y="6" width="18" height="14" rx="2" /><path d="M4 6l12-3v3M16 11h5v4h-5z" /></>),
   shield: (
     <>
       <path d="M12 3 5 6v5c0 4.5 3 8.5 7 10 4-1.5 7-5.5 7-10V6l-7-3Z" />
