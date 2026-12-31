@@ -6,6 +6,6 @@ for (const size of [{ width: 1280, height: 820 }, { width: 1080, height: 720 }])
   await checkEdgeFixture('quick-layout', size)
 }
 
-for (const name of ['quick-browsers', 'browser-sites', 'routes-page', 'route-editor', 'resource-lists']) {
+for (const name of ['quick-browsers', 'quick-exit-batch', 'browser-sites', 'routes-page', 'route-editor', 'resource-lists']) {
   await checkEdgeFixture(name)
 }

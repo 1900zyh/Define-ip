@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
-import { ArrowRight, ArrowRightLeft, Plus, RefreshCw, Search, Settings2, X, Globe2 } from 'lucide-react'
+import { ArrowRight, ArrowRightLeft, Plus, RefreshCw, Search, Settings2, X, Globe2, Network, ScanLine } from 'lucide-react'
 import { useModalFocusTrap } from '../components/useModalFocusTrap'
 import { useSearchShortcut } from '../hooks/useSearchShortcut'
 import { RowActions } from '../components/RowActions'
@@ -9,12 +9,13 @@ import { useNotice } from '../components/Toast'
 import type { BrowserWindowState } from '../hooks/useBrowserWindows'
 import { Icon } from '../icons'
 import type { BrowserView, RouteProxyView, RouteView } from '../types'
+import { useExitChecks, type ExitLookup, type ExitResult, type ExitTarget, type QuickBinding } from './quick-exit-checks'
 import './BrowsersPage.css'
 import './quick-browsers.css'
 
 export type QuickNode = { id: string; name: string; country: string; source: string; current: boolean }
 export type NodeChoice = { nodeId: string; routeId?: string; previousPort?: number }
-export type QuickBinding = { browserId: string; routeId: string } & ({ port: number } | { nodeId: string })
+export type { QuickBinding } from './quick-exit-checks'
 
 interface QuickBrowsersPageProps {
   browsers: BrowserView[]
@@ -26,7 +27,7 @@ interface QuickBrowsersPageProps {
   discoverPorts: () => Promise<number[]>
   discoverNodes: () => Promise<QuickNode[]>
   onStart: (target: number | NodeChoice, name: string, browserId?: string) => Promise<string>
-  onExit: (binding: QuickBinding) => Promise<{ ip: string; country: string }>
+  onExit: ExitLookup
   onWhitelist: (binding: QuickBinding, enabled: boolean) => Promise<void>
   onManage: (browserId: string) => void
 }
@@ -59,39 +60,29 @@ function localProxy(route: RouteView | undefined, proxies: Map<string, RouteProx
   return proxy
 }
 
-function ExitCheck({ binding, label, onExit, expected }: Pick<QuickBrowsersPageProps, 'onExit'> & { binding: QuickBinding; label: string; expected?: string }) {
-  const [busy, setBusy] = useState(false)
-  const [error, setError] = useState('')
-  const [snapshot, setSnapshot] = useState<{ ip: string; region: string; time: string }>()
-
-  async function check() {
-    if (busy) return
-    setBusy(true)
-    setError('')
-    setSnapshot(undefined)
-    try {
-      const { ip, country } = await onExit(binding)
-      const code = country?.toUpperCase()
-      const region = /^[A-Z]{2}$/.test(code) ? regions?.of(code) : undefined
-      if (expected && expected !== code) setError('与所选地区不符，请更换节点')
-      setSnapshot({ ip, region: region || '未知地区', time: new Date().toLocaleTimeString('zh-CN', { hour12: false }) })
-    } catch (err) {
-      setError(err instanceof Error ? err.message : '出口检测失败')
-    } finally {
-      setBusy(false)
-    }
-  }
-
-  return <div className="qb-exit" aria-live="polite">
-    {snapshot && <div className="qb-stack">
-      <span className="mono selectable-text">{snapshot.ip}</span>
-      <small>{snapshot.region} · {snapshot.time} 测得</small>
-    </div>}
-    <button className="btn btn-secondary btn-small" aria-label={(snapshot ? '重新检测出口 · ' : '检测出口 · ') + label}
-      title={snapshot ? '重新检测出口' : '通过当前链路向 Cloudflare 查询出口 IP 和地区'} disabled={busy} aria-busy={busy} onClick={check}>
-      {busy ? <>{spinner}检测中</> : snapshot ? <Icon name="refresh" size={16} /> : <><Icon name="globe" size={16} />检测出口</>}
-    </button>
-    {error && <small role="alert">{error}</small>}
+function ExitCheck({ target, result, label, batching, onCheck }: {
+  target: ExitTarget; result?: ExitResult; label: string; batching: boolean; onCheck: () => void
+}) {
+  const busy = result?.state === 'running' || result?.state === 'queued'
+  const snapshot = result?.state === 'ok' || result?.state === 'mismatch' ? result : undefined
+  const failure = result?.state === 'failed' || result?.state === 'skipped' ? result : undefined
+  const action = snapshot || failure?.state === 'failed' ? '重新检测出口' : '检测出口'
+  return <div className="qb-exit" data-result={result?.state}>
+    <div className="qb-exit-reading" aria-live={batching ? 'off' : 'polite'}>
+      {snapshot ? <>
+        <strong className="mono selectable-text">{snapshot.ip}</strong>
+        <small><span className="qb-measured-region">{countryName(snapshot.country)}</span> · Cloudflare</small>
+        <time dateTime={snapshot.time.toISOString()} title={snapshot.time.toLocaleString('zh-CN')}>{snapshot.time.toLocaleTimeString('zh-CN', { hour12: false })}</time>
+        {snapshot.state === 'mismatch' && <span className="qb-result-note" data-tone="warning">与节点标注不符</span>}
+      </> : busy ? <span className="qb-exit-status">{result?.state === 'running' ? <>{spinner}检测中</> : '等待检测'}</span>
+        : failure ? <><span className="qb-result-note" data-tone={failure.state === 'failed' ? 'danger' : 'neutral'}>
+          {failure.state === 'failed' ? (failure.message.includes('超时') ? '检测超时' : '检测失败') : '未检测'}
+        </span><small>{failure.message}</small></> : <small>{target.blocked || '尚未检测'}</small>}
+    </div>
+    {!target.blocked && <button type="button" className="btn btn-secondary btn-small qb-exit-action" aria-label={action + ' · ' + label}
+      title={action} disabled={batching || busy} onClick={onCheck}>
+      {snapshot || failure ? <RefreshCw size={16} aria-hidden="true" /> : <><ScanLine size={16} aria-hidden="true" />检测</>}
+    </button>}
   </div>
 }
 
@@ -140,6 +131,7 @@ export function QuickBrowsersPage({ browsers, proxies, routes, windows, pending,
   discoverPorts, discoverNodes, onStart, onExit, onWhitelist, onManage }: QuickBrowsersPageProps) {
   const [nodeMode, setNodeMode] = useState(true)
   const [search, setSearch] = useState('')
+  const [checks, setChecks] = useState<ReadonlySet<string>>(new Set())
   const [nodes, setNodes] = useState<QuickNode[]>([])
   const [nodeError, setNodeError] = useState('')
   const [selected, setSelected] = useState<string>()
@@ -209,6 +201,23 @@ export function QuickBrowsersPage({ browsers, proxies, routes, windows, pending,
         return { ...row, route: route?.name || row.browser.routeName || '链路缺失', proxy: localProxy(route, proxyByID) }
       })
   }, [browsers, routes, proxies])
+  const busy = (browser: BrowserView) => pending.has(browser.id) || windows[browser.id] === 'starting' ||
+    (starting?.id ? starting.id === browser.id : starting?.name === browser.name.trim().toLowerCase())
+  const exitTargets = rows.flatMap(({ browser, proxy }): ExitTarget[] => {
+    const { id, routeId, nodeId } = browser
+    if (!routeId || (!nodeId && !proxy)) return []
+    const binding = nodeId ? { browserId: id, routeId, nodeId } : { browserId: id, routeId, port: proxy!.port }
+    const active = windows[id] === 'open'
+    const blocked = busy(browser) ? '启动完成后可检测'
+      : nodeId && !active ? '启动浏览器后可检测'
+      : active && browser.status !== 'connected' ? '链路就绪后可检测' : undefined
+    const saved = nodeId ? byID.get(nodeId) : undefined
+    const expected = saved?.country && /^[A-Z]{2}$/.test(saved.country) ? saved.country : undefined
+    return [{ binding, key: JSON.stringify([id, routeId, nodeId, proxy?.id, proxy?.port]), blocked, expected,
+      revision: JSON.stringify([windows[id], browser.status, browser.nodePort]) }]
+  })
+  const exitByBrowser = new Map(exitTargets.map(target => [target.binding.browserId, target]))
+  const exitChecks = useExitChecks(exitTargets, onExit)
   const query = search.trim().toLocaleLowerCase()
   const counts = { all: rows.length, running: 0, idle: 0, attention: 0 }
   const displayRows = rows.filter(({ browser, label, proxy, route }) => {
@@ -226,8 +235,18 @@ export function QuickBrowsersPage({ browsers, proxies, routes, windows, pending,
   const filtered = !!query || filter !== 'all'
   const matches = rows.filter(row => row.browser.name.trim().toLowerCase() === name.toLowerCase())
   const match = matches[0]
-  const busy = (browser: BrowserView) => pending.has(browser.id) || windows[browser.id] === 'starting' ||
-    (starting?.id ? starting.id === browser.id : starting?.name === browser.name.trim().toLowerCase())
+  const visibleTargets = displayRows.flatMap(({ browser }) => {
+    const target = exitByBrowser.get(browser.id)
+    return target ? [target] : []
+  })
+  const checked = visibleTargets.filter(target => checks.has(target.key))
+  const skipped = checked.filter(target => target.blocked).length
+  const allChecked = visibleTargets.length > 0 && checked.length === visibleTargets.length
+  const progress = exitChecks.progress
+  const batchCount = exitChecks.batching ? progress?.total : checked.length
+  const clearChecks = () => setChecks(new Set())
+  function setQuery(value: string) { setSearch(value); clearChecks() }
+  function setStatus(value: Filter) { if (value !== filter) clearChecks(); setFilter(value) }
   const rebind = editing && match?.browser.id === editing.browserId && match.browser.routeId === editing.routeId &&
     ('nodeId' in editing ? match.browser.nodeId === editing.nodeId : match.proxy?.port === editing.port)
   const sameTarget = nodeMode ? node && match?.browser.nodeId === node.id : match?.proxy?.port === port
@@ -314,24 +333,53 @@ export function QuickBrowsersPage({ browsers, proxies, routes, windows, pending,
         <div className="qb-heading">
           <div className="qb-filters" role="group" aria-label="按状态筛选">
             {(Object.keys(filters) as Filter[]).map(key => <button key={key} type="button" aria-pressed={filter === key}
-              title={key === 'attention' ? '连接失败、未绑定或节点失效' : undefined} onClick={() => setFilter(key)}>
+              title={key === 'attention' ? '连接失败、未绑定或节点失效' : undefined} onClick={() => setStatus(key)}>
               {filters[key]}<span>{counts[key]}</span>
             </button>)}
           </div>
           <div className="qb-search"><Search size={18} aria-hidden="true" />
             <input ref={searchField} type="search" aria-label="搜索浏览器" placeholder="搜索名称、地区或节点" value={search}
-              onChange={event => setSearch(event.target.value)} onKeyDown={event => {
-                if (event.key === 'Escape' && !event.nativeEvent.isComposing) setSearch('')
+              onChange={event => setQuery(event.target.value)} onKeyDown={event => {
+                if (event.key === 'Escape' && !event.nativeEvent.isComposing) setQuery('')
               }} />
-            {search ? <button type="button" aria-label="清除浏览器搜索" onClick={() => { setSearch(''); searchField.current?.focus() }}>
+            {search ? <button type="button" aria-label="清除浏览器搜索" onClick={() => { setQuery(''); searchField.current?.focus() }}>
               <X size={16} aria-hidden="true" /></button> : <kbd>Ctrl+F</kbd>}
           </div>
         </div>
       </>}>
       <section className="qb-library" aria-label="我的浏览器">
+        {!!rows.length && <div className="qb-diagnostics">
+          <div className="qb-diagnostics-icon"><Network size={20} aria-hidden="true" /></div>
+          <div className="qb-diagnostics-copy">
+            <h2>出口检测</h2>
+            <p>手动通过各自链路访问 Cloudflare，查看实际出口 IP 和地区。</p>
+            {progress && <div className="qb-progress" role="status">
+              {exitChecks.batching && <progress aria-label="批量出口检测进度" value={progress.done} max={progress.total} />}
+              <span>{exitChecks.batching ? '检测中 ' : '已处理 '}{progress.done}/{progress.total} 项</span>
+              {progress.ok > 0 && <span>{progress.ok} 项检测成功</span>}
+              {progress.mismatch > 0 && <span data-tone="warning">{progress.mismatch} 项地区不符</span>}
+              {progress.failed > 0 && <span data-tone="danger">{progress.failed} 项失败</span>}
+              {progress.skipped > 0 && <span>{progress.skipped} 项未检测</span>}
+            </div>}
+          </div>
+          <div className="qb-batch-actions">
+            {checked.length > 0 && <button type="button" className="btn qb-clear" disabled={exitChecks.batching} onClick={clearChecks}>清除选择</button>}
+            <button type="button" className="btn btn-secondary qb-batch" aria-describedby={checked.length ? 'qb-selection' : undefined}
+              disabled={!checked.length || exitChecks.batching || exitChecks.checking}
+              onClick={() => void exitChecks.checkSelected(checked.map(target => target.key))}>
+              {exitChecks.batching ? spinner : <ScanLine size={18} aria-hidden="true" />}
+              {exitChecks.batching ? '正在检测' : '检测所选'}{batchCount ? '（' + batchCount + '）' : ''}
+            </button>
+            {checked.length > 0 && <small id="qb-selection">已选 {checked.length} 项{skipped ? '，' + skipped + ' 项链路未就绪' : ''}</small>}
+          </div>
+        </div>}
         {displayRows.length > 0 ? <table className="desktop-table qb-table" aria-label="已有浏览器">
           <thead><tr>
-            <th>浏览器名称</th><th>状态</th><th>节点 / 端口</th><th>域名白名单</th><th>出口 IP / 地区</th><th>操作</th>
+            <th className="qb-select" scope="col"><input type="checkbox" aria-label="选择当前列表中的实例" checked={allChecked}
+              ref={element => { if (element) element.indeterminate = !allChecked && checked.length > 0 }}
+              disabled={!visibleTargets.length || exitChecks.batching}
+              onChange={event => setChecks(event.target.checked ? new Set(visibleTargets.map(target => target.key)) : new Set())} /></th>
+            <th scope="col">浏览器 / 状态</th><th scope="col">节点与标注地区</th><th scope="col">出口实测</th><th scope="col">域名白名单</th><th scope="col">操作</th>
           </tr></thead>
           <tbody>{displayRows.map(({ browser, label, route, proxy }) => {
             const { id, routeId } = browser
@@ -344,19 +392,31 @@ export function QuickBrowsersPage({ browsers, proxies, routes, windows, pending,
             const action = unbound ? '绑定' : active ? '切换' : '启动'
             const locked = unbound ? active : !!browser.nodeId && !saved
             const rowTarget = browser.nodeId ? { nodeId: browser.nodeId, routeId } : proxy?.port
-            return <tr key={id}>
-              <td><div className="instance-name"><BrowserIcon browser={browser} /><strong title={label}>{label}</strong></div></td>
-              <td><ConnectionState browser={browser} active={active} opening={opening} /></td>
+            const exit = exitByBrowser.get(id)
+            const selected = !!exit && checks.has(exit.key)
+            return <tr key={id} data-checked={selected}>
+              <td className="qb-select">{exit && <input type="checkbox" aria-label={'选择 · ' + label} checked={selected}
+                disabled={exitChecks.batching} onChange={event => {
+                  const checked = event.target.checked
+                  setChecks(previous => {
+                    const next = new Set(previous)
+                    if (checked) next.add(exit.key); else next.delete(exit.key)
+                    return next
+                  })
+                }} />}</td>
+              <td><div className="instance-name"><BrowserIcon browser={browser} /><div className="qb-instance-label">
+                <strong title={label}>{label}</strong><ConnectionState browser={browser} active={active} opening={opening} />
+              </div></div></td>
               <td title={unbound ? undefined : route}>
                 {browser.nodeId ? <div className="qb-endpoint">
                   <strong title={saved && (saved.current ? '当前配置' : '本地配置 ' + (sources.indexOf(saved.source) + 1)) + ' · ' + saved.name}>{saved?.name ?? (scanning ? '读取中…' : '节点已失效')}</strong>
-                  <small>{saved && countryName(saved.country) + ' · '}{active && browser.nodePort ? '端口 ' + browser.nodePort : '自动分配'}</small>
-                </div> : proxy ? <span className="mono selectable-text">{proxy.port}</span> : unbound ? '—' : route}
+                  <small>{saved ? '标注 ' + countryName(saved.country) : '标注未知'} · {active && browser.nodePort ? '端口 ' + browser.nodePort : '自动分配'}</small>
+                </div> : proxy ? <div className="qb-endpoint"><strong className="mono selectable-text">{proxy.port}</strong><small>本机 SOCKS5 端口</small></div> : unbound ? '未绑定' : route}
               </td>
+              <td>{exit ? <ExitCheck target={exit} label={label} result={exitChecks.results.get(exit.key)}
+                batching={exitChecks.batching} onCheck={() => void exitChecks.checkOne(exit.key)} /> : '不支持检测'}</td>
               <td>{binding ? <WhitelistSwitch binding={binding} enabled={!browser.disableDomainWhitelist}
                 label={label} disabled={opening} onWhitelist={onWhitelist} /> : '—'}</td>
-              <td>{browser.nodeId && (!active || browser.status !== 'connected') ? '连接后可检测' : binding ? <ExitCheck expected={saved?.country} key={JSON.stringify([routeId, proxy?.id, proxy?.port, browser.nodePort, browser.nodeId])}
-                binding={binding} label={label} onExit={onExit} /> : '—'}</td>
               <td><div className="qb-actions">
                 {(binding || unbound) && <button className="btn btn-secondary btn-small" aria-label={action + ' · ' + label}
                   title={unbound && active ? '请先关闭浏览器窗口' : locked ? '请重新选择可用节点或端口' : undefined}
@@ -382,10 +442,10 @@ export function QuickBrowsersPage({ browsers, proxies, routes, windows, pending,
           <div className="qb-illustration" aria-hidden="true"><Icon name="browser" size={58} strokeWidth={1.35} /><Icon name="plus" size={27} /></div>
           <strong>{filtered ? '没有找到匹配的浏览器' : '创建第一个独立浏览器'}</strong>
           <span>{filtered ? '试试其他名称、地区、节点或状态。' : '选择节点或本机端口，每个浏览器单独保存登录和浏览资料。'}</span>
-          {filtered ? <button className="btn btn-secondary" onClick={() => { setSearch(''); setFilter('all'); searchField.current?.focus() }}>清除筛选</button>
+          {filtered ? <button className="btn btn-secondary" onClick={() => { setQuery(''); setStatus('all'); searchField.current?.focus() }}>清除筛选</button>
             : <button className="btn btn-primary" onClick={event => openPanel({ mode: 'create' }, event.currentTarget)}><Plus size={18} />新建浏览器</button>}
         </div>}
-        {rows.length > 0 && <div className="qb-policy"><Icon name="shield" size={17} />新浏览器默认开启域名白名单。手动检测出口时，将通过当前链路访问 Cloudflare。</div>}
+        {rows.length > 0 && <div className="qb-policy"><Icon name="shield" size={17} />节点标注来自名称。Cloudflare 的检测结果可能与其他网站的地区显示不同。</div>}
       </section>
     </DesktopWorkspace>
     {panel && <div className="qb-overlay" onMouseDown={event => {
@@ -463,10 +523,16 @@ export function QuickBrowsersPage({ browsers, proxies, routes, windows, pending,
         </div>
         <footer className="qb-submit">
           {launchError && <div role="alert">{launchError}</div>}
-          <button type="button" className="btn btn-secondary" disabled={!!starting} onClick={closePanel}>取消</button>
-          <button type="submit" className="btn btn-primary" disabled={!canStart} aria-busy={formBusy}>
-            {formBusy ? <>{spinner}启动中…</> : <>{submitLabel}<ArrowRight size={18} aria-hidden="true" /></>}
-          </button>
+          {target && <div className="qb-route-preview">
+            <Network size={19} aria-hidden="true" />
+            <div><small>{nodeMode ? '将使用的节点' : '将使用的本机端口'}</small><strong title={nodeMode ? node?.name : String(port)}>{nodeMode ? node?.name : '127.0.0.1:' + port}</strong></div>
+          </div>}
+          <div className="qb-submit-actions">
+            <button type="button" className="btn btn-secondary" disabled={!!starting} onClick={closePanel}>取消</button>
+            <button type="submit" className="btn btn-primary" disabled={!canStart} aria-busy={formBusy}>
+              {formBusy ? <>{spinner}启动中…</> : <>{submitLabel}<ArrowRight size={18} aria-hidden="true" /></>}
+            </button>
+          </div>
         </footer>
       </form>
     </div>}

@@ -68,6 +68,18 @@ func TestLookupExitCancelsInFlightDial(t *testing.T) {
 	}
 }
 
+func TestLookupExitReportsTimeoutWithoutRouteDetails(t *testing.T) {
+	ctx, cancel := context.WithTimeout(t.Context(), 100*time.Millisecond)
+	defer cancel()
+	info, err := LookupExit(ctx, chain.DialerFunc(func(ctx context.Context, _, _ string) (net.Conn, error) {
+		<-ctx.Done()
+		return nil, errors.New("private route details")
+	}))
+	if info != (ExitInfo{}) || err != errExitTimeout {
+		t.Fatalf("expected public timeout, got %+v and %v", info, err)
+	}
+}
+
 func TestLookupExitTLSUsesFixedHostAndClosesOnCancel(t *testing.T) {
 	ctx, cancel := context.WithCancel(t.Context())
 	defer cancel()

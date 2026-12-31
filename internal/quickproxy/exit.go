@@ -20,7 +20,10 @@ const (
 	maxExitBody = 8 << 10
 )
 
-var errExitLookup = errors.New("无法检测出口 IP 和国家或地区，请检查代理连接后重试")
+var (
+	errExitLookup  = errors.New("无法检测出口 IP 和国家或地区，请检查代理连接后重试")
+	errExitTimeout = errors.New("出口检测超时，请检查代理连接后重试")
+)
 
 // ExitInfo contains only the two public fields needed by the browser UI.
 type ExitInfo struct {
@@ -51,7 +54,11 @@ func LookupExit(ctx context.Context, dialer chain.Dialer) (ExitInfo, error) {
 		MaxResponseHeaderBytes: 16 << 10,
 	}
 	defer transport.CloseIdleConnections()
-	return queryExit(ctx, transport)
+	info, err := queryExit(ctx, transport)
+	if err != nil && errors.Is(ctx.Err(), context.DeadlineExceeded) {
+		return ExitInfo{}, errExitTimeout
+	}
+	return info, err
 }
 
 func queryExit(ctx context.Context, transport http.RoundTripper) (ExitInfo, error) {
